@@ -1,0 +1,201 @@
+import AVFoundation
+import Network
+import SwiftUI
+
+final class Client: ObservableObject {
+  @Published var page = Page.control { didSet { announce() } }
+  @Published private(set) var state = Snapshot()
+  @Published private(set) var online = false
+  @Published private(set) var demo = false
+  @Published private(set) var paired = false
+  @Published private(set) var busy = false
+  @Published var toast = ""
+  @Published var settings = false
+  @Published var sheet: Panel?
+  @Published var confirm: Action?
+  private var target: String?
+  private var active = false
+  private var link: Link?
+  private var timer: Timer?
+  private var retry: DispatchWorkItem?
+  private var clear: DispatchWorkItem?
+  private var timeout: DispatchWorkItem?
+  private var credential: Pairing?
+  var available: Bool { online || demo }
+  var status: String {
+    demo ? "Demo mode" : online ? state.host : paired ? "Reconnecting…" : "Pair Mac"
+  }
+  init() {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    do {
+      credential = try Vault.read()
+      paired = credential != nil
+    } catch { toast = "Keychain unavailable" }
+    settings = !paired
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("-demo") {
+        showDemo()
+        if let value = ProcessInfo.processInfo.environment["DEMO_PAGE"],
+          let p = Page(rawValue: value)
+        {
+          page = p
+        }
+      }
+    #endif
+  }
+  func display(_ msg: String) {
+    clear?.cancel()
+    toast = msg
+    let task = DispatchWorkItem { [weak self] in self?.toast = "" }
+    clear = task
+    DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
+  }
+  func changePair(_ p: Pairing?) {
+    do { try Vault.save(p) } catch {
+      display("Could not update Keychain.")
+      return
+    }
+    disconnect()
+    demo = false
+    credential = p
+    paired = p != nil
+    settings = p == nil
+    connect()
+  }
+  func foreground(_ value: Bool) {
+    active = value
+    if active { connect() } else { disconnect() }
+  }
+  func showDemo() {
+    disconnect()
+    demo = true
+    state = .example
+    settings = false
+  }
+  func exitDemo() {
+    demo = false
+    state = Snapshot()
+    settings = !paired
+    connect()
+  }
+  private func disconnect() {
+    retry?.cancel()
+    timer?.invalidate()
+    timeout?.cancel()
+    busy = false
+    let old = link
+    link = nil
+    old?.stop()
+    online = false
+    if !demo {
+      state = Snapshot()
+      sheet = nil
+      confirm = nil
+    }
+  }
+  private func connect() {
+    guard active, !demo, link == nil, let credential else { return }
+    let peer = Link(NWConnection(to: credential.endpoint, using: credential.parameters))
+    link = peer
+    peer.ready = { [weak self] in
+      self?.announce()
+      self?.timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        self?.announce()
+      }
+    }
+    peer.received = { [weak self] packet in
+      guard let self else { return }
+      if let snap = packet.state {
+        self.online = true
+        self.state = snap
+      }
+      if let msg = packet.feedback {
+        self.busy = false
+        self.timeout?.cancel()
+        self.display(msg)
+      }
+    }
+    peer.ended = { [weak self, weak peer] in
+      guard let self, self.link === peer else { return }
+      self.disconnect()
+      let work = DispatchWorkItem { [weak self] in self?.connect() }
+      self.retry = work
+      DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
+    }
+    peer.start()
+  }
+  private func announce() { link?.send(Packet(page: page)) }
+  func choose(_ a: Action) {
+    if [.tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
+      target = state.current
+      confirm = a
+    } else {
+      send(a)
+    }
+  }
+  func approve(_ a: Action) { send(a, id: target) }
+  func send(_ a: Action, id: String? = nil, message: String? = nil) {
+    guard available, !busy else { return }
+    if demo {
+      if a == .focus { state.current = id }
+      display("Demo · No command sent")
+      return
+    }
+    guard !a.requiresTarget || (state.current != nil && (id == nil || id == state.current)) else {
+      display("Select the intended terminal again.")
+      return
+    }
+    busy = true
+    link?.send(Packet(request: Request(action: a, target: id ?? state.current, message: message)))
+    let t = DispatchWorkItem { [weak self] in
+      self?.display("No reply. Check the Mac before retrying.")
+      self?.link?.stop()
+    }
+    timeout = t
+    DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: t)
+  }
+}
+enum Panel: Identifiable {
+  case workspace, usage, editor
+  case prompt(String, String, Session)
+  var id: String {
+    switch self {
+    case .workspace: return "workspace"
+    case .usage: return "usage"
+    case .editor: return "editor"
+    case .prompt(let title, _, _): return title
+    }
+  }
+}
+extension Snapshot {
+  static var example: Snapshot {
+    let rows = [
+      ["Claude", "Review navigation", "orbit-web", "blocked"],
+      ["Codex", "Update API schema", "orbit-api", "blocked"],
+      ["Claude", "Run test suite", "orbit-web", "working"],
+      ["Codex", "Build icon set", "design-kit", "done"], ["Codex", "Editor", "orbit-web", "idle"],
+    ]
+    let sessions = rows.enumerated().map { i, r in
+      Session(
+        id: "t" + String(i), pane: "Pane " + String(i + 1), app: r[0], name: r[1], space: r[2],
+        tab: r[1], status: r[3])
+    }
+    var days: [Day] = []
+    for i in 0..<7 {
+      let date = Calendar.current.date(byAdding: .day, value: i - 6, to: Date())!
+      days.append(
+        Day(
+          id: date, claude: [67, 42, 76, 52, 84, 59, 90][i] * 20000,
+          codex: [40, 63, 39, 76, 60, 28, 47][i] * 20000))
+    }
+    return Snapshot(
+      host: "Demo", sessions: sessions, current: "t4", herdr: true,
+      usage: Usage(
+        claude: Limits(short: 72, week: 54, shortReset: Date() + 8100, weekReset: Date() + 281000),
+        codex: Limits(short: 86, week: 62, shortReset: Date() + 6600, weekReset: Date() + 350000),
+        days: days, updated: Date()),
+      local: LocalAI(
+        state: "Online", speed: 54, memory: 19, waiting: 0, tokens: 702000,
+        models: ["Qwen Coder", "DeepSeek Coder"]))
+  }
+}
