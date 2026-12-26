@@ -52,8 +52,13 @@ struct Problem: LocalizedError {
       guard let id = request.target, let session = sessions.first(where: { $0.id == id }),
         request.action == .focus || current == id
       else { throw Problem("Focus changed. Select the target again.") }
-      if request.action == .closePane, request.paneID != session.pane || session.pane.isEmpty {
-        throw Problem("Pane changed. Select the pane again.")
+      if request.action == .closePane {
+        guard request.paneCloseConfirmed == true else {
+          throw Problem("Confirm Close pane on the iPad first.")
+        }
+        guard let tab = activeTab, request.tabID == tab.id,
+          !session.pane.isEmpty, request.paneID == session.pane
+        else { throw Problem("Pane changed. Select the pane again.") }
       }
       if request.action == .prompt {
         guard session.ready else { throw Problem("Select an idle Claude or Codex session.") }

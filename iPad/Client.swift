@@ -12,13 +12,7 @@ final class Client: ObservableObject {
   @Published var toast = ""
   @Published var settings = false
   @Published var sheet: Panel?
-  @Published var confirm: Action?
-  var confirmationTitle: String {
-    if let confirm, confirm == .closeTab || confirm == .closePane { return confirm.label + "?" }
-    return "Run on the Mac?"
-  }
-  private(set) var target: Session?
-  private(set) var closingTab: TabTarget?
+  @Published var confirm: Confirmation?
   private var active = false
   private var link: Link?
   private var timer: Timer?
@@ -130,55 +124,83 @@ final class Client: ObservableObject {
     peer.start()
   }
   private func announce() { link?.send(Packet(page: page)) }
+  enum Confirmation {
+    case closePane(Session, TabTarget)
+    case closeTab(TabTarget)
+    case run(Action, Session)
+  }
+
   func choose(_ a: Action) {
-    if a == .closeTab {
+    guard confirm == nil else { return }
+    switch a {
+    case .closePane:
+      guard let pane = state.focused, let tab = state.activeTab else {
+        display("Select a Herdr pane first.")
+        return
+      }
+      confirm = .closePane(pane, tab)
+    case .closeTab:
       guard let tab = state.activeTab else {
         display("Select a Herdr tab first.")
         return
       }
-      closingTab = tab
-      confirm = a
-    } else if [.closePane, .tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
+      confirm = .closeTab(tab)
+    case .tests, .dev, .startCoding, .endSession, .reviewChanges:
       guard let session = state.focused else {
         display("Select a Herdr pane first.")
         return
       }
-      target = session
-      confirm = a
-    } else {
+      confirm = .run(a, session)
+    default:
       send(a)
     }
   }
-  func approve(_ a: Action) {
-    if a == .closeTab {
-      guard let tab = closingTab, tab == state.activeTab else {
+
+  func approve(_ confirmation: Confirmation) {
+    switch confirmation {
+    case .closePane(let pane, let tab):
+      guard let focused = state.focused, focused.id == pane.id, focused.pane == pane.pane,
+        state.activeTab == tab
+      else {
+        display("Pane changed. Select the pane again.")
+        return
+      }
+      submit(
+        Request(
+          action: .closePane, target: pane.id, tabID: tab.id, paneID: pane.pane,
+          paneCloseConfirmed: true))
+    case .closeTab(let tab):
+      guard tab == state.activeTab else {
         display("Tab changed. Select the tab again.")
         return
       }
-      send(a, tabID: tab.id)
-    } else if let target {
-      send(a, id: target.id, paneID: a == .closePane ? target.pane : nil)
+      submit(Request(action: .closeTab, tabID: tab.id))
+    case .run(let action, let session):
+      send(action, id: session.id)
     }
   }
-  func send(
-    _ a: Action, id: String? = nil, message: String? = nil, tabID: String? = nil,
-    paneID: String? = nil
-  ) {
-    guard available, !busy else { return }
-    if demo {
-      if a == .focus { state.current = id }
-      display("Demo · No command sent")
+
+  func send(_ a: Action, id: String? = nil, message: String? = nil) {
+    if a == .closePane || a == .closeTab {
+      choose(a)
       return
     }
-    guard !a.requiresTarget || (state.current != nil && (id == nil || id == state.current)) else {
+    submit(Request(action: a, target: id ?? state.current, message: message))
+  }
+
+  private func submit(_ request: Request) {
+    guard available, !busy else { return }
+    if request.action.requiresTarget && (request.target == nil || request.target != state.current) {
       display("Select the intended terminal again.")
       return
     }
+    if demo {
+      if request.action == .focus { state.current = request.target }
+      display("Demo · No command sent")
+      return
+    }
     busy = true
-    link?.send(
-      Packet(
-        request: Request(
-          action: a, target: id ?? state.current, message: message, tabID: tabID, paneID: paneID)))
+    link?.send(Packet(request: request))
     let t = DispatchWorkItem { [weak self] in
       self?.display("No reply. Check the Mac before retrying.")
       self?.link?.stop()

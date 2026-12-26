@@ -53,6 +53,7 @@ struct Key: View {
   var enabled: Bool {
     guard let action else { return true }
     if action == .closeTab { return client.state.activeTab != nil }
+    if action == .closePane { return client.state.activeTab != nil && client.state.focused != nil }
     if action == .sidebar || action == .goTo { return client.state.herdr }
     return !action.requiresTarget || client.state.current != nil
   }
@@ -125,23 +126,29 @@ struct Deck: View {
         }
       }
       .alert(
-        c.confirmationTitle,
+        c.confirm?.title ?? "",
         isPresented: Binding(get: { c.confirm != nil }, set: { if !$0 { c.confirm = nil } }),
         presenting: c.confirm
-      ) { a in
+      ) { confirmation in
         Button("Cancel", role: .cancel) {}
-        if a == .closeTab || a == .closePane {
-          Button(a.label, role: .destructive) { c.approve(a) }
-        } else {
-          Button("Run") { c.approve(a) }
+        switch confirmation {
+        case .closePane:
+          Button("Confirm close", role: .destructive) { c.approve(confirmation) }
+        case .closeTab:
+          Button("Close tab", role: .destructive) { c.approve(confirmation) }
+        case .run:
+          Button("Run") { c.approve(confirmation) }
         }
-      } message: { a in
-        if a == .closeTab, let tab = c.closingTab {
+      } message: { confirmation in
+        switch confirmation {
+        case .closePane(let pane, _):
+          Text(
+            "\(pane.location)\nClosing this pane ends the \(pane.app) terminal and any running work in it."
+          )
+        case .closeTab(let tab):
           Text("\(tab.space) / \(tab.name)\nThis ends every terminal in this tab.")
-        } else if a == .closePane, let pane = c.target {
-          Text("\(pane.location)\nThis ends the terminal in this pane.")
-        } else {
-          Text((c.target?.location ?? "Select a pane") + "\n" + a.summary)
+        case .run(let action, let session):
+          Text(session.location + "\n" + action.summary)
         }
       }
   }
@@ -207,6 +214,15 @@ struct Deck: View {
         }
       }
     }.overlay(alignment: .top) { Divider() }.padding(.horizontal, 36)
+  }
+}
+extension Client.Confirmation {
+  var title: String {
+    switch self {
+    case .closePane: return "Close pane?"
+    case .closeTab: return "Close tab?"
+    case .run: return "Run on the Mac?"
+    }
   }
 }
 extension Action {

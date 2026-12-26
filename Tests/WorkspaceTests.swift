@@ -24,18 +24,38 @@ final class WorkspaceTests: XCTestCase {
       try fixture().closeArguments(for: Request(action: .closeTab, tabID: "other")))
     XCTAssertThrowsError(try fixture(overlay: true).closeArguments(for: close))
   }
-  func testPaneActionsRequireTheFocusedTerminal() throws {
-    for action in [Action.zoom, .closePane] {
-      XCTAssertTrue(action.requiresTarget)
-      let request = Request(action: action, target: "t1", paneID: "p1")
-      XCTAssertEqual(try fixture().validate(request).pane, "p1")
-      XCTAssertThrowsError(try fixture(overlay: true).validate(request))
-      XCTAssertThrowsError(
-        try fixture().validate(Request(action: action, target: "other", paneID: "p1")))
+  func testZoomRequiresFocusedTerminal() throws {
+    XCTAssertTrue(Action.zoom.requiresTarget)
+    XCTAssertEqual(try fixture().validate(Request(action: .zoom, target: "t1")).pane, "p1")
+    XCTAssertThrowsError(try fixture(overlay: true).validate(Request(action: .zoom, target: "t1")))
+    XCTAssertThrowsError(try fixture().validate(Request(action: .zoom, target: "other")))
+  }
+
+  func testClosePaneRejectsUnconfirmedRequests() throws {
+    let oldRequest = Data(
+      #"{"action":"closePane","target":"t1","tabID":"tab1","paneID":"p1"}"#.utf8)
+    var request = try JSONDecoder().decode(Request.self, from: oldRequest)
+    XCTAssertThrowsError(try fixture().validate(request))
+    request.paneCloseConfirmed = false
+    XCTAssertThrowsError(try fixture().validate(request))
+    request.paneCloseConfirmed = true
+    let encoded = try JSONEncoder().encode(request)
+    XCTAssertEqual(
+      try fixture().validate(JSONDecoder().decode(Request.self, from: encoded)).pane, "p1")
+  }
+
+  func testClosePaneRequiresSameTabPaneAndTerminal() throws {
+    XCTAssertTrue(Action.closePane.requiresTarget)
+    let close = Request(
+      action: .closePane, target: "t1", tabID: "tab1", paneID: "p1", paneCloseConfirmed: true)
+    XCTAssertThrowsError(try fixture(overlay: true).validate(close))
+    for key in [\Request.target, \Request.tabID, \Request.paneID] {
+      var changed = close
+      changed[keyPath: key] = "different"
+      XCTAssertThrowsError(try fixture().validate(changed))
+      changed[keyPath: key] = nil
+      XCTAssertThrowsError(try fixture().validate(changed))
     }
-    XCTAssertThrowsError(try fixture().validate(Request(action: .closePane, target: "t1")))
-    XCTAssertThrowsError(
-      try fixture().validate(Request(action: .closePane, target: "t1", paneID: "p2")))
   }
   func testLegacyZoomShortcutsUseTheToggle() throws {
     let saved = Data(#"["zoom","zoomOut","closePane"]"#.utf8)

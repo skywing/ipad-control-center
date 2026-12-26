@@ -99,6 +99,7 @@ struct Request: Codable {
   var message: String?
   var tabID: String?
   var paneID: String?
+  var paneCloseConfirmed: Bool?
 }
 struct Packet: Codable {
   var page: Page?

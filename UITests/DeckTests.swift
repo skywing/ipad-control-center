@@ -26,13 +26,27 @@ final class DeckTests: XCTestCase {
     for removed in ["New Claude", "New Codex", "Terminal", "Zoom in pane", "Zoom out pane"] {
       XCTAssertFalse(app.buttons[removed].exists)
     }
-    for title in ["Close tab", "Close pane"] {
-      app.buttons[title].firstMatch.tap()
-      let alert = app.alerts[title + "?"]
-      XCTAssertTrue(alert.waitForExistence(timeout: 4))
-      XCTAssertTrue(alert.buttons[title].exists)
-      alert.buttons["Cancel"].tap()
-    }
+    app.buttons["Close tab"].firstMatch.tap()
+    let tab = app.alerts["Close tab?"]
+    XCTAssertTrue(tab.waitForExistence(timeout: 4))
+    XCTAssertTrue(tab.buttons["Close tab"].exists)
+    tab.buttons["Cancel"].tap()
+
+    let pane = app.alerts["Close pane?"]
+    let submitted = app.staticTexts["Demo · No command sent"]
+    app.buttons["Close pane"].tap()
+    XCTAssertTrue(pane.waitForExistence(timeout: 4))
+    XCTAssertTrue(
+      pane.staticTexts.containing(
+        NSPredicate(format: "label CONTAINS 'Pane 5' AND label CONTAINS 'Codex'")
+      ).firstMatch.exists)
+    XCTAssertFalse(submitted.exists)
+    pane.buttons["Cancel"].tap()
+    XCTAssertFalse(submitted.exists)
+    app.buttons["Close pane"].tap()
+    XCTAssertTrue(pane.waitForExistence(timeout: 4))
+    pane.buttons["Confirm close"].tap()
+    XCTAssertTrue(submitted.waitForExistence(timeout: 3))
     swipe(app)
     XCTAssertTrue(app.staticTexts["Automation"].waitForExistence(timeout: 4))
     app.buttons["Review"].firstMatch.tap()
