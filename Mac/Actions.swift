@@ -49,7 +49,7 @@ final class Actions {
   private var restore: (AXUIElement, CGPoint, CGSize)?
   private var servers: [String: Process] = [:]
   func shutdown() { for process in servers.values where process.isRunning { process.interrupt() } }
-  func execute(_ request: Request) throws -> String {
+  func execute(_ request: Request, customServer: OMLXEndpoint?) throws -> String {
     let a = request.action
     var target: Session?
     var folder: String?
@@ -111,8 +111,8 @@ final class Actions {
     case .left, .right, .maximize, .restore: try window(a)
     case .focusMode: _ = try run("/usr/bin/shortcuts", ["run", "Control Center Focus"])
     case .dashboard:
-      let port = try Metrics.config().0
-      _ = try run("/usr/bin/open", ["http://127.0.0.1:\(port)/admin"])
+      let server = try customServer ?? OMLXEndpoint.local()
+      _ = try run("/usr/bin/open", [server.dashboard.absoluteString])
     case .dev, .startCoding, .docs, .endSession:
       guard let folder, folder.hasPrefix("/") else {
         throw Problem("Choose a local project space first.")

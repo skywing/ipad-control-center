@@ -59,7 +59,13 @@ xcrun simctl runtime match list
 - **Development** expects npm on the Mac and a trusted project. Check the folder before confirming. Tests and dev scripts execute project code. Start coding opens VS Code, runs `npm run dev` and opens `http://localhost:3000`. Review changes runs `git diff` and `npm test`. End session opens Git status and interrupts only a server launched by this Companion for the current space. Project docs opens the local README. Focus mode runs a Mac shortcut named **Control Center Focus** that you configure in Shortcuts.
 - **Usage** is estimated from recent JSONL files in `~/.claude/projects` and `~/.codex/sessions`. Cached tokens are included. Local records can be missing or duplicated. Codex limits come from recorded rate-limit events. A dash means unavailable or expired. No billing API is called.
 - **Optional Claude limits** use [Tools/claude-status.sh](Tools/claude-status.sh). If you want this integration, configure Claude Code's status line command to invoke the script by absolute path. It reads the status JSON on standard input and saves only usage percentages and reset times to `~/.config/ipad-control-center/claude.json`. If you already use the Herdr Deck status line, keep it. Companion reads valid windows from its local numeric snapshot at `~/.config/herdr-deck/claude.json` when the corresponding native window is missing, invalid or expired. Nothing is written to the other project or to Claude settings.
-- **oMLX** uses the configured port and API key from `~/.omlx/settings.json` for local HTTP GET requests to the stats and daily usage endpoints on 127.0.0.1. Credentials stay on the Mac. Monitor and Local AI refresh only when selected.
+- **oMLX** defaults to **This Mac**, reading the port and API key from `~/.omlx/settings.json` for requests to 127.0.0.1. Monitor and Local AI refresh only when selected.
+
+### Choose another oMLX server
+
+Open Companion in the Mac menu bar and expand **oMLX server**. Enter the server's base URL, such as `https://studio.local:8443`, and its API key if required. Omit `/admin` and `/v1`. Choose **Test & use**. The server must be reachable from the Mac and expose the oMLX admin stats API. A proxy prefix is supported. A server exposing only an OpenAI-compatible chat API will not work.
+
+Companion keeps the current selection if the test fails. On success it saves the custom address and key in the Mac Keychain. Local AI and Open dashboard use that endpoint. The dashboard uses the Mac browser's own login. The key is never sent to the iPad. HTTP requires explicit confirmation and exposes the key in transit. Prefer HTTPS with a certificate trusted by the Mac. Redirects are rejected. **Use this Mac** clears the saved custom endpoint and key.
 
 ### Pairing and trust
 

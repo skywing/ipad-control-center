@@ -8,6 +8,8 @@ final class Server: ObservableObject {
   @Published var status = "Starting"
   @Published var connected = false
   @Published var last = "No actions yet"
+  @Published private(set) var customServer: OMLXEndpoint?
+  private let serverAccount = "omlx-server-v1"
   private var listener: NWListener?
   private var candidates: [UUID: Link] = [:]
   private var active: Link?
@@ -31,8 +33,20 @@ final class Server: ObservableObject {
       }
       listen()
     } catch { status = "Keychain unavailable. Restart Companion." }
+    do {
+      if let data = try Vault.readData(account: serverAccount) {
+        customServer = try JSONDecoder().decode(OMLXEndpoint.self, from: data)
+      }
+    } catch { last = "Could not read the custom oMLX server. Using this Mac." }
     timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick()
     }
+  }
+  func setServer(_ endpoint: OMLXEndpoint?, reading: LocalAI? = nil) throws {
+    try Vault.saveData(endpoint.map { try JSONEncoder().encode($0) }, account: serverAccount)
+    customServer = endpoint
+    state.local = reading ?? LocalAI()
+    nextLocal = .distantPast
+    tick()
   }
   func reset() {
     do {
@@ -105,9 +119,10 @@ final class Server: ObservableObject {
       return
     }
     busy = true
+    let endpoint = customServer
     commands.async { [self] in
       let message: String
-      do { message = try actions.execute(request) } catch {
+      do { message = try actions.execute(request, customServer: endpoint) } catch {
         message =
           (error as? Problem)?.detail ?? "Action failed. Check the app or permissions on your Mac."
       }
@@ -149,9 +164,23 @@ final class Server: ObservableObject {
     }
     if page == .local, !polling, nextLocal < Date() {
       polling = true
+      let selected = customServer
       Task { @MainActor [self] in
-        state.local = await Metrics.local()
-        polling = false
+        defer { polling = false }
+        let reading: LocalAI
+        if let endpoint = selected ?? (try? OMLXEndpoint.local()) {
+          do {
+            reading = try await endpoint.read()
+          } catch {
+            reading = LocalAI(
+              state: error is Problem ? "Check access" : "Offline", serverName: endpoint.serverName)
+          }
+        } else {
+          reading = LocalAI(state: "Not configured")
+        }
+        // A save can happen while the old endpoint is still answering.
+        guard customServer == selected else { return }
+        state.local = reading
         nextLocal = Date().addingTimeInterval(4)
         self.active?.send(Packet(state: state))
       }
@@ -201,6 +230,7 @@ struct CompanionPanel: View {
         }
       }
       Divider()
+      OMLXSettings(server: server)
       Text(server.last).font(.callout).foregroundStyle(.secondary)
       Toggle("Launch at login", isOn: $login).onChange(of: login) { value in
         do {

@@ -8,11 +8,16 @@
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Manage Mac windows and audio when requested from the paired iPad.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_ipadcc._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Connect the iPad controller and the paired Mac on your local network.</string>
+	<string>Connect to the paired iPad and your selected oMLX server on the local network.</string>
 </dict>
 </plist>

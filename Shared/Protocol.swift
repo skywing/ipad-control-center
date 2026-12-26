@@ -25,6 +25,7 @@ struct Usage: Codable {
 }
 struct LocalAI: Codable {
   var state = "Checking"
+  var serverName: String?
   var speed: Double?
   var memory: Double?
   var waiting: Int?

@@ -1,49 +1,5 @@
 import Foundation
 
-private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-  func urlSession(
-    _ session: URLSession, task: URLSessionTask,
-    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-    completionHandler: @escaping (URLRequest?) -> Void
-  ) { completionHandler(nil) }
-}
-enum Metrics {
-  static func config() throws -> (Int, String) {
-    let json = try object(Data(contentsOf: URL(fileURLWithPath: home + "/.omlx/settings.json")))
-    guard let port = (json["server"] as? Object)?["port"] as? Int, (1...65535).contains(port) else {
-      throw Problem("Check oMLX settings")
-    }
-    return (port, (json["auth"] as? Object)?["api_key"] as? String ?? "")
-  }
-  static func local() async -> LocalAI {
-    guard let (port, key) = try? config() else { return LocalAI(state: "Not configured") }
-    let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForRequest = 4
-    config.timeoutIntervalForResource = 7
-    config.connectionProxyDictionary = [:]
-    let client = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
-    defer { client.invalidateAndCancel() }
-    func get(_ path: String) async throws -> Object {
-      var req = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/admin/api/" + path)!)
-      if !key.isEmpty { req.setValue("Bearer " + key, forHTTPHeaderField: "Authorization") }
-      let (data, response) = try await client.data(for: req)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Check access") }
-      return try object(data)
-    }
-    do {
-      let s = try await get("stats")
-      let live = s["active_models"] as? Object ?? [:]
-      let daily = try? await get("usage?range=today")
-      let names = (live["models"] as? [Object] ?? []).compactMap { $0["id"] as? String }
-      return LocalAI(
-        state: "Online", speed: s["avg_generation_tps"] as? Double,
-        memory: (live["model_memory_used"] as? Double).map { $0 / 1_073_741_824 },
-        waiting: live["total_waiting_requests"] as? Int,
-        tokens: (daily?["totals"] as? Object)?["total_tokens"] as? Int, models: names)
-    } catch { return LocalAI(state: error is Problem ? "Check access" : "Offline") }
-  }
-}
-
 // Runs on a dedicated queue. Parse only usage-bearing JSONL records, never forward log text.
 final class UsageReader {
   private struct FileTotals {

@@ -38,15 +38,22 @@ struct Pairing: Codable, Equatable {
 }
 
 enum Vault {
-  static var query: [String: Any] {
+  private static func query(_ account: String) -> [String: Any] {
     [
       kSecClass as String: kSecClassGenericPassword,
       kSecAttrService as String: Bundle.main.bundleIdentifier ?? "dev.skywing.ipadcc",
-      kSecAttrAccount as String: "companion-v1",
+      kSecAttrAccount as String: account,
     ]
   }
   static func read() throws -> Pairing? {
-    var q = query
+    guard let data = try readData(account: "companion-v1") else { return nil }
+    return try JSONDecoder().decode(Pairing.self, from: data)
+  }
+  static func save(_ pair: Pairing?) throws {
+    try saveData(pair.map { try JSONEncoder().encode($0) }, account: "companion-v1")
+  }
+  static func readData(account: String) throws -> Data? {
+    var q = query(account)
     q[kSecReturnData as String] = true
     var item: CFTypeRef?
     let result = SecItemCopyMatching(q as CFDictionary, &item)
@@ -54,14 +61,15 @@ enum Vault {
     guard result == errSecSuccess, let data = item as? Data else {
       throw NSError(domain: NSOSStatusErrorDomain, code: Int(result))
     }
-    return try JSONDecoder().decode(Pairing.self, from: data)
+    return data
   }
-  static func save(_ pair: Pairing?) throws {
+  static func saveData(_ data: Data?, account: String) throws {
+    let query = query(account)
     var result: OSStatus
-    if let pair {
+    if let data {
       let attrs =
         [
-          kSecValueData as String: try JSONEncoder().encode(pair),
+          kSecValueData as String: data,
           kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ] as [String: Any]
       result = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)

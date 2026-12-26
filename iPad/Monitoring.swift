@@ -120,7 +120,8 @@ struct LocalPanel: View {
         Image(systemName: "server.rack").foregroundColor(.aqua).font(.largeTitle)
         VStack(alignment: .leading, spacing: 6) {
           Text("oMLX").font(.title.bold())
-          Text("\(c.state.host)   /   \(local.models.count) models loaded").foregroundColor(.muted)
+          Text("\(local.serverName ?? c.state.host)   /   \(local.models.count) models loaded")
+            .lineLimit(1).truncationMode(.middle).foregroundColor(.muted)
         }
         Spacer()
         Text(local.state).foregroundColor(local.state == "Online" ? .lime : .gold)
