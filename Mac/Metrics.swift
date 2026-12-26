@@ -60,18 +60,18 @@ final class UsageReader {
     return f
   }()
   private let plain = ISO8601DateFormatter()
-  private func limits(_ json: Object, claude: Bool) -> Limits {
+  private func codexLimits(_ json: Object) -> Limits {
     func window(_ key: String) -> (Double?, Date?) {
       guard let obj = json[key] as? Object,
-        let reset = obj[claude ? "reset" : "resets_at"] as? Double,
-        let used = obj[claude ? "used" : "used_percent"] as? Double
+        let reset = obj["resets_at"] as? Double,
+        let used = obj["used_percent"] as? Double
       else { return (nil, nil) }
       let date = Date(timeIntervalSince1970: reset)
       guard date > Date() else { return (nil, nil) }
       return (min(100, max(0, 100 - used)), date)
     }
-    let s = window(claude ? "five_hour" : "primary")
-    let w = window(claude ? "seven_day" : "secondary")
+    let s = window("primary")
+    let w = window("secondary")
     return Limits(short: s.0, week: w.0, shortReset: s.1, weekReset: w.1)
   }
   private func scan(_ url: URL, modified: Date, claude: Bool) -> FileTotals {
@@ -120,7 +120,7 @@ final class UsageReader {
             rates["primary"] is Object
           {
             file.latest = date
-            file.limits = limits(rates, claude: false)
+            file.limits = codexLimits(rates)
           }
         }
       }
@@ -168,12 +168,7 @@ final class UsageReader {
         }
       }
     }
-    if let d = try? Data(
-      contentsOf: URL(fileURLWithPath: home + "/.config/ipad-control-center/claude.json")),
-      let json = try? object(d)
-    {
-      result.claude = limits(json, claude: true)
-    }
+    result.claude = Limits.claude(in: URL(fileURLWithPath: home + "/.config"))
     if (result.codex.shortReset ?? .distantPast) < Date() { result.codex.short = nil }
     if (result.codex.weekReset ?? .distantPast) < Date() { result.codex.week = nil }
     result.updated = Date()
