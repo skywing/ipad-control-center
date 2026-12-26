@@ -41,14 +41,14 @@ struct Control: View {
       HStack(spacing: 16) {
         Key("Sidebar", "sidebar.left", .sky, .sidebar)
         Key("Go to", "magnifyingglass", .sky, .goTo)
-        Key("Split right", "rectangle.split.2x1", .sky, .splitRight)
-        Key("Split down", "rectangle.split.1x2", .sky, .splitDown)
-      }
-      HStack(spacing: 16) {
-        Key("Zoom out pane", "arrow.down.right.and.arrow.up.left", .aqua, .zoomOut)
-        Key("Zoom in pane", "arrow.up.left.and.arrow.down.right", .aqua, .zoomIn)
         Key("Close tab", "xmark.square", .peach, .closeTab)
         Key("New tab", "plus.square", .lilac, .tab)
+      }
+      HStack(spacing: 16) {
+        Key("Zoom pane", "arrow.up.left.and.arrow.down.right", .aqua, .zoom)
+        Key("Close pane", "xmark.rectangle", .peach, .closePane)
+        Key("Split right", "rectangle.split.2x1", .sky, .splitRight)
+        Key("Split down", "rectangle.split.1x2", .sky, .splitDown)
       }
     }
   }

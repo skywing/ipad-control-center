@@ -24,19 +24,23 @@ final class WorkspaceTests: XCTestCase {
       try fixture().closeArguments(for: Request(action: .closeTab, tabID: "other")))
     XCTAssertThrowsError(try fixture(overlay: true).closeArguments(for: close))
   }
-  func testPaneZoomStateIsTabAndFocusSpecific() throws {
-    let workspace = fixture()
-    let target = try workspace.validate(Request(action: .zoomIn, target: "t1"))
-    func zoomed(_ value: Any, pane: String = "p1") throws -> Bool {
-      try workspace.paneIsZoomed(
-        target, view: ["tabs": ["tab1": ["focused": pane, "zoomed": value]]])
+  func testPaneActionsRequireTheFocusedTerminal() throws {
+    for action in [Action.zoom, .closePane] {
+      XCTAssertTrue(action.requiresTarget)
+      let request = Request(action: action, target: "t1", paneID: "p1")
+      XCTAssertEqual(try fixture().validate(request).pane, "p1")
+      XCTAssertThrowsError(try fixture(overlay: true).validate(request))
+      XCTAssertThrowsError(
+        try fixture().validate(Request(action: action, target: "other", paneID: "p1")))
     }
-    XCTAssertTrue(try zoomed("p1"))
-    XCTAssertFalse(try zoomed(NSNull()))
-    XCTAssertThrowsError(try zoomed("p2"))
-    XCTAssertThrowsError(try zoomed(NSNull(), pane: "p2"))
-    XCTAssertThrowsError(try workspace.paneIsZoomed(target, view: [:]))
-    XCTAssertThrowsError(try workspace.validate(Request(action: .zoomOut, target: "other")))
+    XCTAssertThrowsError(try fixture().validate(Request(action: .closePane, target: "t1")))
+    XCTAssertThrowsError(
+      try fixture().validate(Request(action: .closePane, target: "t1", paneID: "p2")))
+  }
+  func testLegacyZoomShortcutsUseTheToggle() throws {
+    let saved = Data(#"["zoom","zoomOut","closePane"]"#.utf8)
+    XCTAssertEqual(
+      try JSONDecoder().decode([Action].self, from: saved), [.zoom, .zoom, .closePane])
   }
   func testIdlePrompt() {
     let w = fixture()

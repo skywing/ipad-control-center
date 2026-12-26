@@ -34,23 +34,6 @@ struct Herdr {
   static func read() throws -> Workspace {
     try Workspace(object(run(cli, ["ls"])), object(run(cli, ["status"])))
   }
-  static func zoom(_ session: Session, in workspace: Workspace, expand: Bool) throws -> String {
-    let file = URL(fileURLWithPath: home + "/.config/herdr-app/view.json")
-    func zoomed() throws -> Bool {
-      try workspace.paneIsZoomed(session, view: object(Data(contentsOf: file)))
-    }
-    if try zoomed() == expand {
-      return expand ? "Pane already expanded" : "Layout already restored"
-    }
-    try perform("pane.zoom", ["pane": session.pane])
-    // Wait for Herdr to persist the toggle before accepting another zoom tap.
-    for _ in 0..<12 {
-      if (try? zoomed()) == expand { return expand ? "Pane expanded" : "Layout restored" }
-      Thread.sleep(forTimeInterval: 0.05)
-    }
-    return "Check the pane layout on your Mac."
-  }
-
   static func perform(_ name: String, _ args: Object = [:]) throws {
     var input = ["do", name]
     if !args.isEmpty {
@@ -91,9 +74,9 @@ final class Actions {
     case .sidebar: try Herdr.perform("layout.toggle", ["id": "sidebar"])
     case .splitRight, .splitDown:
       try Herdr.perform("pane.split", ["direction": a == .splitRight ? "right" : "down"])
-    case .zoomIn, .zoomOut:
-      guard let target, let workspace else { throw Problem("Select a pane first.") }
-      return try Herdr.zoom(target, in: workspace, expand: a == .zoomIn)
+    case .zoom, .closePane:
+      guard let target else { throw Problem("Select a pane first.") }
+      try Herdr.perform(a == .zoom ? "pane.zoom" : "pane.close", ["pane": target.pane])
     case .goTo:
       try Herdr.perform("mod.open", ["name": "picker"])
       try openApp("Herdr")

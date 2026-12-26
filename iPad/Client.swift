@@ -13,7 +13,11 @@ final class Client: ObservableObject {
   @Published var settings = false
   @Published var sheet: Panel?
   @Published var confirm: Action?
-  private var target: String?
+  var confirmationTitle: String {
+    if let confirm, confirm == .closeTab || confirm == .closePane { return confirm.label + "?" }
+    return "Run on the Mac?"
+  }
+  private(set) var target: Session?
   private(set) var closingTab: TabTarget?
   private var active = false
   private var link: Link?
@@ -134,8 +138,12 @@ final class Client: ObservableObject {
       }
       closingTab = tab
       confirm = a
-    } else if [.tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
-      target = state.current
+    } else if [.closePane, .tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
+      guard let session = state.focused else {
+        display("Select a Herdr pane first.")
+        return
+      }
+      target = session
       confirm = a
     } else {
       send(a)
@@ -148,11 +156,14 @@ final class Client: ObservableObject {
         return
       }
       send(a, tabID: tab.id)
-    } else {
-      send(a, id: target)
+    } else if let target {
+      send(a, id: target.id, paneID: a == .closePane ? target.pane : nil)
     }
   }
-  func send(_ a: Action, id: String? = nil, message: String? = nil, tabID: String? = nil) {
+  func send(
+    _ a: Action, id: String? = nil, message: String? = nil, tabID: String? = nil,
+    paneID: String? = nil
+  ) {
     guard available, !busy else { return }
     if demo {
       if a == .focus { state.current = id }
@@ -166,7 +177,8 @@ final class Client: ObservableObject {
     busy = true
     link?.send(
       Packet(
-        request: Request(action: a, target: id ?? state.current, message: message, tabID: tabID)))
+        request: Request(
+          action: a, target: id ?? state.current, message: message, tabID: tabID, paneID: paneID)))
     let t = DispatchWorkItem { [weak self] in
       self?.display("No reply. Check the Mac before retrying.")
       self?.link?.stop()

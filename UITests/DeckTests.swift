@@ -14,8 +14,8 @@ final class DeckTests: XCTestCase {
     XCUIDevice.shared.orientation = .landscapeLeft
     XCTAssertTrue(app.staticTexts["Control"].waitForExistence(timeout: 8))
     let rows = [
-      ["Sidebar", "Go to", "Split right", "Split down"],
-      ["Zoom out pane", "Zoom in pane", "Close tab", "New tab"],
+      ["Sidebar", "Go to", "Close tab", "New tab"],
+      ["Zoom pane", "Close pane", "Split right", "Split down"],
     ]
     let frames = rows.map { row in row.map { label in app.buttons[label].firstMatch.frame } }
     for row in frames {
@@ -23,12 +23,16 @@ final class DeckTests: XCTestCase {
         zip(row, row.dropFirst()).allSatisfy { $0.maxX <= $1.minX && abs($0.midY - $1.midY) < 2 })
     }
     XCTAssertLessThan(frames[0][0].maxY, frames[1][0].minY)
-    for removed in ["New Claude", "New Codex", "Terminal", "Zoom pane"] {
+    for removed in ["New Claude", "New Codex", "Terminal", "Zoom in pane", "Zoom out pane"] {
       XCTAssertFalse(app.buttons[removed].exists)
     }
-    app.buttons["Close tab"].firstMatch.tap()
-    XCTAssertTrue(app.alerts["Close tab?"].waitForExistence(timeout: 4))
-    app.alerts.buttons["Cancel"].tap()
+    for title in ["Close tab", "Close pane"] {
+      app.buttons[title].firstMatch.tap()
+      let alert = app.alerts[title + "?"]
+      XCTAssertTrue(alert.waitForExistence(timeout: 4))
+      XCTAssertTrue(alert.buttons[title].exists)
+      alert.buttons["Cancel"].tap()
+    }
     swipe(app)
     XCTAssertTrue(app.staticTexts["Automation"].waitForExistence(timeout: 4))
     app.buttons["Review"].firstMatch.tap()

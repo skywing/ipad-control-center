@@ -69,16 +69,25 @@ enum Page: String, CaseIterable, Codable, Identifiable {
   var id: Self { self }
 }
 enum Action: String, Codable, CaseIterable, Identifiable {
-  case focus, splitRight, splitDown, sidebar, goTo, claude, codex, shell, tab, closeTab, zoomOut
-  case zoomIn = "zoom"  // Retain the identifier used in saved shortcut grids.
+  case focus, splitRight, splitDown, sidebar, goTo, claude, codex, shell, tab, closeTab, zoom,
+    closePane
   case prompt, tests, dev, status, diff, refresh, dashboard
   case code, terminal, safari, herdr, left, right, maximize, restore, screenshot, mute, quieter,
     louder
   case startCoding, reviewChanges, docs, focusMode, endSession
   var id: Self { self }
+  init(from decoder: Decoder) throws {
+    let container = try decoder.singleValueContainer()
+    let value = try container.decode(String.self)
+    // Saved shortcut grids used "zoom" and "zoomOut" for the two directions.
+    guard let action = Action(rawValue: value == "zoomOut" ? "zoom" : value) else {
+      throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown action")
+    }
+    self = action
+  }
   var requiresTarget: Bool {
     [
-      .prompt, .tests, .dev, .status, .diff, .splitRight, .splitDown, .zoomIn, .zoomOut, .shell,
+      .prompt, .tests, .dev, .status, .diff, .splitRight, .splitDown, .zoom, .closePane, .shell,
       .startCoding,
       .reviewChanges, .endSession, .docs, .tab, .claude, .codex,
     ].contains(self)
@@ -89,6 +98,7 @@ struct Request: Codable {
   var target: String?
   var message: String?
   var tabID: String?
+  var paneID: String?
 }
 struct Packet: Codable {
   var page: Page?

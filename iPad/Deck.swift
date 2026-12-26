@@ -125,21 +125,23 @@ struct Deck: View {
         }
       }
       .alert(
-        c.confirm == .closeTab ? "Close tab?" : "Run on the Mac?",
+        c.confirmationTitle,
         isPresented: Binding(get: { c.confirm != nil }, set: { if !$0 { c.confirm = nil } }),
         presenting: c.confirm
       ) { a in
         Button("Cancel", role: .cancel) {}
-        if a == .closeTab {
-          Button("Close tab", role: .destructive) { c.approve(a) }
+        if a == .closeTab || a == .closePane {
+          Button(a.label, role: .destructive) { c.approve(a) }
         } else {
           Button("Run") { c.approve(a) }
         }
       } message: { a in
         if a == .closeTab, let tab = c.closingTab {
           Text("\(tab.space) / \(tab.name)\nThis ends every terminal in this tab.")
+        } else if a == .closePane, let pane = c.target {
+          Text("\(pane.location)\nThis ends the terminal in this pane.")
         } else {
-          Text((c.state.focused?.location ?? "Select a pane") + "\n" + a.summary)
+          Text((c.target?.location ?? "Select a pane") + "\n" + a.summary)
         }
       }
   }

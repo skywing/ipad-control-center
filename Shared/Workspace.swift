@@ -48,25 +48,13 @@ struct Problem: LocalizedError {
       return ["id": tab.id, "confirmed": true]
     }
 
-    // Herdr's pane.zoom is a toggle. Its status.zoom is the unrelated app-wide scale.
-    func paneIsZoomed(_ session: Session, view: Object) throws -> Bool {
-      guard let tab = activeTab, let tabs = view["tabs"] as? Object,
-        let saved = tabs[tab.id] as? Object, saved["focused"] as? String == session.pane,
-        let zoomed = saved["zoomed"]
-      else {
-        throw Problem("Pane state unavailable. Try again.")
-      }
-      if zoomed is NSNull { return false }
-      guard zoomed as? String == session.pane else {
-        throw Problem("Pane focus changed. Try again.")
-      }
-      return true
-    }
-
     func validate(_ request: Request) throws -> Session {
       guard let id = request.target, let session = sessions.first(where: { $0.id == id }),
         request.action == .focus || current == id
       else { throw Problem("Focus changed. Select the target again.") }
+      if request.action == .closePane, request.paneID != session.pane || session.pane.isEmpty {
+        throw Problem("Pane changed. Select the pane again.")
+      }
       if request.action == .prompt {
         guard session.ready else { throw Problem("Select an idle Claude or Codex session.") }
         guard let text = request.message,

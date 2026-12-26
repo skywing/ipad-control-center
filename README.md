@@ -45,7 +45,7 @@ xcrun simctl runtime match list
 
 | Page | Available controls |
 | --- | --- |
-| Control | Choose a terminal or jump to a waiting or finished agent. Toggle the sidebar, open Herdr’s Go to search, split right or down, restore the layout with Zoom out pane, expand the focused pane with Zoom in pane, close a tab after confirmation or open a new tab. |
+| Control | Choose a terminal or jump to a waiting or finished agent. Toggle the sidebar, open Herdr’s Go to search, close a tab or open a new one. Zoom pane toggles between the focused pane and the full layout. Close pane ends the focused terminal. Both close actions ask for confirmation. Split right and Split down add panes. |
 | Automation | Preview and edit prompts. The Mac verifies the focused terminal again and uses conditional idle submission. Run tests or Git checks in a new pane. Start dev launches a managed npm process in the local space folder. |
 | Monitor | View local daily token estimates and recorded allowance windows. Refresh or open the daily breakdown. |
 | Local AI | Read oMLX throughput, memory, queue, daily tokens and loaded models. Open the admin dashboard on the Mac. |
