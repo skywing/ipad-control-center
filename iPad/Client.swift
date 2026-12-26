@@ -14,6 +14,7 @@ final class Client: ObservableObject {
   @Published var sheet: Panel?
   @Published var confirm: Action?
   private var target: String?
+  private(set) var closingTab: TabTarget?
   private var active = false
   private var link: Link?
   private var timer: Timer?
@@ -126,15 +127,32 @@ final class Client: ObservableObject {
   }
   private func announce() { link?.send(Packet(page: page)) }
   func choose(_ a: Action) {
-    if [.tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
+    if a == .closeTab {
+      guard let tab = state.activeTab else {
+        display("Select a Herdr tab first.")
+        return
+      }
+      closingTab = tab
+      confirm = a
+    } else if [.tests, .dev, .startCoding, .endSession, .reviewChanges].contains(a) {
       target = state.current
       confirm = a
     } else {
       send(a)
     }
   }
-  func approve(_ a: Action) { send(a, id: target) }
-  func send(_ a: Action, id: String? = nil, message: String? = nil) {
+  func approve(_ a: Action) {
+    if a == .closeTab {
+      guard let tab = closingTab, tab == state.activeTab else {
+        display("Tab changed. Select the tab again.")
+        return
+      }
+      send(a, tabID: tab.id)
+    } else {
+      send(a, id: target)
+    }
+  }
+  func send(_ a: Action, id: String? = nil, message: String? = nil, tabID: String? = nil) {
     guard available, !busy else { return }
     if demo {
       if a == .focus { state.current = id }
@@ -146,7 +164,9 @@ final class Client: ObservableObject {
       return
     }
     busy = true
-    link?.send(Packet(request: Request(action: a, target: id ?? state.current, message: message)))
+    link?.send(
+      Packet(
+        request: Request(action: a, target: id ?? state.current, message: message, tabID: tabID)))
     let t = DispatchWorkItem { [weak self] in
       self?.display("No reply. Check the Mac before retrying.")
       self?.link?.stop()
@@ -189,7 +209,8 @@ extension Snapshot {
           codex: [40, 63, 39, 76, 60, 28, 47][i] * 20000))
     }
     return Snapshot(
-      host: "Demo", sessions: sessions, current: "t4", herdr: true,
+      activeTab: TabTarget(id: "demo", space: "orbit-web", name: "Editor"), host: "Demo",
+      sessions: sessions, current: "t4", herdr: true,
       usage: Usage(
         claude: Limits(short: 72, week: 54, shortReset: Date() + 8100, weekReset: Date() + 281000),
         codex: Limits(short: 86, week: 62, shortReset: Date() + 6600, weekReset: Date() + 350000),

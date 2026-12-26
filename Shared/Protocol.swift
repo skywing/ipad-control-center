@@ -32,7 +32,11 @@ struct LocalAI: Codable {
   var tokens: Int?
   var models: [String] = []
 }
+struct TabTarget: Codable, Equatable {
+  let id, space, name: String
+}
 struct Snapshot: Codable {
+  var activeTab: TabTarget?
   var host = HostName.value
   var sessions: [Session] = []
   var current: String?
@@ -65,7 +69,8 @@ enum Page: String, CaseIterable, Codable, Identifiable {
   var id: Self { self }
 }
 enum Action: String, Codable, CaseIterable, Identifiable {
-  case focus, splitRight, splitDown, zoom, sidebar, claude, codex, shell, tab
+  case focus, splitRight, splitDown, sidebar, goTo, claude, codex, shell, tab, closeTab, zoomOut
+  case zoomIn = "zoom"  // Retain the identifier used in saved shortcut grids.
   case prompt, tests, dev, status, diff, refresh, dashboard
   case code, terminal, safari, herdr, left, right, maximize, restore, screenshot, mute, quieter,
     louder
@@ -73,7 +78,8 @@ enum Action: String, Codable, CaseIterable, Identifiable {
   var id: Self { self }
   var requiresTarget: Bool {
     [
-      .prompt, .tests, .dev, .status, .diff, .splitRight, .splitDown, .zoom, .shell, .startCoding,
+      .prompt, .tests, .dev, .status, .diff, .splitRight, .splitDown, .zoomIn, .zoomOut, .shell,
+      .startCoding,
       .reviewChanges, .endSession, .docs, .tab, .claude, .codex,
     ].contains(self)
   }
@@ -82,6 +88,7 @@ struct Request: Codable {
   let action: Action
   var target: String?
   var message: String?
+  var tabID: String?
 }
 struct Packet: Codable {
   var page: Page?

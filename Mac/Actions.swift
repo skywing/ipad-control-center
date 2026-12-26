@@ -34,6 +34,23 @@ struct Herdr {
   static func read() throws -> Workspace {
     try Workspace(object(run(cli, ["ls"])), object(run(cli, ["status"])))
   }
+  static func zoom(_ session: Session, in workspace: Workspace, expand: Bool) throws -> String {
+    let file = URL(fileURLWithPath: home + "/.config/herdr-app/view.json")
+    func zoomed() throws -> Bool {
+      try workspace.paneIsZoomed(session, view: object(Data(contentsOf: file)))
+    }
+    if try zoomed() == expand {
+      return expand ? "Pane already expanded" : "Layout already restored"
+    }
+    try perform("pane.zoom", ["pane": session.pane])
+    // Wait for Herdr to persist the toggle before accepting another zoom tap.
+    for _ in 0..<12 {
+      if (try? zoomed()) == expand { return expand ? "Pane expanded" : "Layout restored" }
+      Thread.sleep(forTimeInterval: 0.05)
+    }
+    return "Check the pane layout on your Mac."
+  }
+
   static func perform(_ name: String, _ args: Object = [:]) throws {
     var input = ["do", name]
     if !args.isEmpty {
@@ -51,13 +68,9 @@ final class Actions {
   func shutdown() { for process in servers.values where process.isRunning { process.interrupt() } }
   func execute(_ request: Request, customServer: OMLXEndpoint?) throws -> String {
     let a = request.action
-    var target: Session?
-    var folder: String?
-    if a.requiresTarget || a == .focus {
-      let workspace = try Herdr.read()
-      target = try workspace.validate(request)
-      folder = workspace.folder
-    }
+    let workspace = (a.requiresTarget || a == .focus) ? try Herdr.read() : nil
+    let target = try workspace?.validate(request)
+    let folder = workspace?.folder
     func split(_ argv: [String], _ direction: String = "down") throws {
       guard let target else { throw Problem("No active pane") }
       try Herdr.perform("pane.split", ["direction": direction, "pane": target.pane, "argv": argv])
@@ -78,7 +91,15 @@ final class Actions {
     case .sidebar: try Herdr.perform("layout.toggle", ["id": "sidebar"])
     case .splitRight, .splitDown:
       try Herdr.perform("pane.split", ["direction": a == .splitRight ? "right" : "down"])
-    case .zoom: try Herdr.perform("pane.zoom")
+    case .zoomIn, .zoomOut:
+      guard let target, let workspace else { throw Problem("Select a pane first.") }
+      return try Herdr.zoom(target, in: workspace, expand: a == .zoomIn)
+    case .goTo:
+      try Herdr.perform("mod.open", ["name": "picker"])
+      try openApp("Herdr")
+    case .closeTab:
+      let args = try Herdr.read().closeArguments(for: request)
+      try Herdr.perform("tab.close", args)
     case .shell: try split(["/bin/zsh", "-l"], "right")
     case .tab: try Herdr.perform("tab.new")
     case .claude, .codex: try Herdr.perform("tab.new", ["argv": [a.rawValue]])

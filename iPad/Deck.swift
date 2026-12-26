@@ -52,8 +52,9 @@ struct Key: View {
   }
   var enabled: Bool {
     guard let action else { return true }
-    return (!action.requiresTarget || client.state.current != nil)
-      && (action != .sidebar || client.state.herdr)
+    if action == .closeTab { return client.state.activeTab != nil }
+    if action == .sidebar || action == .goTo { return client.state.herdr }
+    return !action.requiresTarget || client.state.current != nil
   }
   var body: some View {
     Button {
@@ -124,14 +125,22 @@ struct Deck: View {
         }
       }
       .alert(
-        "Run on the Mac?",
+        c.confirm == .closeTab ? "Close tab?" : "Run on the Mac?",
         isPresented: Binding(get: { c.confirm != nil }, set: { if !$0 { c.confirm = nil } }),
         presenting: c.confirm
       ) { a in
         Button("Cancel", role: .cancel) {}
-        Button("Run") { c.approve(a) }
+        if a == .closeTab {
+          Button("Close tab", role: .destructive) { c.approve(a) }
+        } else {
+          Button("Run") { c.approve(a) }
+        }
       } message: { a in
-        Text((c.state.focused?.location ?? "Select a pane") + "\n" + a.summary)
+        if a == .closeTab, let tab = c.closingTab {
+          Text("\(tab.space) / \(tab.name)\nThis ends every terminal in this tab.")
+        } else {
+          Text((c.state.focused?.location ?? "Select a pane") + "\n" + a.summary)
+        }
       }
   }
   @ViewBuilder func screen(_ page: Page) -> some View {

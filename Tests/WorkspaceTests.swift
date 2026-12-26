@@ -6,12 +6,37 @@ final class WorkspaceTests: XCTestCase {
   func fixture(_ status: String = "idle", app: String = "codex", overlay: Bool = false) -> Workspace
   {
     let term: Object = ["terminal": "t1", "pane": "p1", "app": app, "status": status]
-    let tab: Object = ["active": true, "name": "Editor", "terminals": [term]]
+    let tab: Object = ["id": "tab1", "active": true, "name": "Editor", "terminals": [term]]
     let space: Object = [
       "name": "My project", "active": true, "folder": "/tmp/project", "tabs": [tab],
     ]
     return Workspace(
-      ["spaces": [space]], ["focused_pane": "p1", "overlays": overlay ? ["picker"] : []])
+      ["spaces": [space]],
+      ["tab": "tab1", "focused_pane": "p1", "overlays": overlay ? ["picker"] : []])
+  }
+  func testCloseTargetsOnlyTheConfirmedActiveTab() throws {
+    let close = Request(action: .closeTab, tabID: "tab1")
+    let args = try fixture().closeArguments(for: close)
+    XCTAssertEqual(args["id"] as? String, "tab1")
+    XCTAssertEqual(args["confirmed"] as? Bool, true)
+    XCTAssertThrowsError(try fixture().closeArguments(for: Request(action: .closeTab)))
+    XCTAssertThrowsError(
+      try fixture().closeArguments(for: Request(action: .closeTab, tabID: "other")))
+    XCTAssertThrowsError(try fixture(overlay: true).closeArguments(for: close))
+  }
+  func testPaneZoomStateIsTabAndFocusSpecific() throws {
+    let workspace = fixture()
+    let target = try workspace.validate(Request(action: .zoomIn, target: "t1"))
+    func zoomed(_ value: Any, pane: String = "p1") throws -> Bool {
+      try workspace.paneIsZoomed(
+        target, view: ["tabs": ["tab1": ["focused": pane, "zoomed": value]]])
+    }
+    XCTAssertTrue(try zoomed("p1"))
+    XCTAssertFalse(try zoomed(NSNull()))
+    XCTAssertThrowsError(try zoomed("p2"))
+    XCTAssertThrowsError(try zoomed(NSNull(), pane: "p2"))
+    XCTAssertThrowsError(try workspace.paneIsZoomed(target, view: [:]))
+    XCTAssertThrowsError(try workspace.validate(Request(action: .zoomOut, target: "other")))
   }
   func testIdlePrompt() {
     let w = fixture()

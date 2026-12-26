@@ -145,6 +145,7 @@ final class Server: ObservableObject {
           reading = false
           state.sessions = workspace?.sessions ?? []
           state.current = workspace?.current
+          state.activeTab = workspace?.activeTab
           state.herdr = workspace != nil
           self.active?.send(Packet(state: state))
         }

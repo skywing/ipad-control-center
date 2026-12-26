@@ -39,15 +39,15 @@ struct Control: View {
       }.frame(height: 204)
       Caption("Workspace").padding(.top, 15)
       HStack(spacing: 16) {
+        Key("Sidebar", "sidebar.left", .sky, .sidebar)
+        Key("Go to", "magnifyingglass", .sky, .goTo)
         Key("Split right", "rectangle.split.2x1", .sky, .splitRight)
         Key("Split down", "rectangle.split.1x2", .sky, .splitDown)
-        Key("Zoom pane", "arrow.up.left.and.arrow.down.right", .sky, .zoom)
-        Key("Sidebar", "sidebar.left", .sky, .sidebar)
       }
       HStack(spacing: 16) {
-        Key("New Claude", "sparkles", .peach, .claude)
-        Key("New Codex", "terminal", .sky, .codex)
-        Key("Terminal", "chevron.right", .aqua, .shell)
+        Key("Zoom out pane", "arrow.down.right.and.arrow.up.left", .aqua, .zoomOut)
+        Key("Zoom in pane", "arrow.up.left.and.arrow.down.right", .aqua, .zoomIn)
+        Key("Close tab", "xmark.square", .peach, .closeTab)
         Key("New tab", "plus.square", .lilac, .tab)
       }
     }
