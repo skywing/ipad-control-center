@@ -71,6 +71,10 @@ final class Actions {
       try Herdr.perform("agent.focus", ["terminal": target.id])
       try openApp("Herdr")
       return target.location
+    case .previousWorkspace: try Herdr.perform("space.prev")
+    case .nextWorkspace: try Herdr.perform("space.next")
+    case .previousTab: try Herdr.perform("tab.prev")
+    case .nextTab: try Herdr.perform("tab.next")
     case .sidebar: try Herdr.perform("layout.toggle", ["id": "sidebar"])
     case .splitRight, .splitDown:
       try Herdr.perform("pane.split", ["direction": a == .splitRight ? "right" : "down"])

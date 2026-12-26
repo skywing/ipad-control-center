@@ -37,6 +37,8 @@ struct Press: ButtonStyle {
   }
 }
 struct Key: View {
+  @Environment(\.controlSize) private var controlSize
+  private var compact: Bool { controlSize == .small }
   @EnvironmentObject var client: Client
   let title: String, icon: String, color: Color, action: Action?
   var handler: (() -> Void)?
@@ -54,18 +56,26 @@ struct Key: View {
     guard let action else { return true }
     if action == .closeTab { return client.state.activeTab != nil }
     if action == .closePane { return client.state.activeTab != nil && client.state.focused != nil }
-    if action == .sidebar || action == .goTo { return client.state.herdr }
+    if [.sidebar, .goTo, .previousWorkspace, .nextWorkspace, .previousTab, .nextTab].contains(
+      action)
+    {
+      return client.state.herdr
+    }
     return !action.requiresTarget || client.state.current != nil
   }
   var body: some View {
     Button {
       if let action { client.choose(action) } else { handler?() }
     } label: {
-      VStack(alignment: .leading, spacing: 8) {
-        Image(systemName: icon).font(.system(size: 28, weight: .medium)).foregroundColor(color)
+      VStack(alignment: .leading, spacing: compact ? 3 : 8) {
+        Image(systemName: icon).font(.system(size: compact ? 24 : 28, weight: .medium))
+          .foregroundColor(color)
         Spacer(minLength: 2)
-        Text(title).font(.system(size: 21, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
-      }.padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading).surface()
+        Text(title).font(.system(size: compact ? 18 : 21, weight: .semibold)).lineLimit(1)
+          .minimumScaleFactor(0.7)
+      }.padding(compact ? 15 : 20).frame(
+        maxWidth: .infinity, maxHeight: .infinity, alignment: .leading
+      ).surface()
     }.disabled(!enabled).opacity(enabled ? 1 : 0.47)
   }
 }

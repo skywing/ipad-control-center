@@ -71,6 +71,7 @@ enum Page: String, CaseIterable, Codable, Identifiable {
 enum Action: String, Codable, CaseIterable, Identifiable {
   case focus, splitRight, splitDown, sidebar, goTo, claude, codex, shell, tab, closeTab, zoom,
     closePane
+  case previousWorkspace, nextWorkspace, previousTab, nextTab
   case prompt, tests, dev, status, diff, refresh, dashboard
   case code, terminal, safari, herdr, left, right, maximize, restore, screenshot, mute, quieter,
     louder

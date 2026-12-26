@@ -3,7 +3,7 @@ import SwiftUI
 struct Control: View {
   @EnvironmentObject var c: Client
   var body: some View {
-    VStack(spacing: 16) {
+    VStack(spacing: 12) {
       HStack(spacing: 16) {
         Button {
           c.sheet = .workspace
@@ -30,14 +30,14 @@ struct Control: View {
               }
             }.padding(10).frame(width: 167, height: 118).surface(Color(hex: 0x101c1c))
               .accessibilityHidden(true)
-          }.padding(25).frame(width: 552).surface(Color(hex: 0x263833))
+          }.padding(20).frame(width: 552).surface(Color(hex: 0x263833))
         }
         VStack(spacing: 16) {
           jump("Waiting", "blocked", "bell.badge", .gold)
           jump("Done", "done", "checkmark.circle", .aqua)
         }
-      }.frame(height: 204)
-      Caption("Workspace").padding(.top, 15)
+      }.frame(height: 184)
+      Caption("Workspace").padding(.top, 6)
       HStack(spacing: 16) {
         Key("Sidebar", "sidebar.left", .sky, .sidebar)
         Key("Go to", "magnifyingglass", .sky, .goTo)
@@ -45,12 +45,18 @@ struct Control: View {
         Key("New tab", "plus.square", .lilac, .tab)
       }
       HStack(spacing: 16) {
+        Key("Previous workspace", "chevron.left.2", .lime, .previousWorkspace)
+        Key("Next workspace", "chevron.right.2", .lime, .nextWorkspace)
+        Key("Previous tab", "chevron.left", .lilac, .previousTab)
+        Key("Next tab", "chevron.right", .lilac, .nextTab)
+      }
+      HStack(spacing: 16) {
         Key("Zoom pane", "arrow.up.left.and.arrow.down.right", .aqua, .zoom)
         Key("Close pane", "xmark.rectangle", .peach, .closePane)
         Key("Split right", "rectangle.split.2x1", .sky, .splitRight)
         Key("Split down", "rectangle.split.1x2", .sky, .splitDown)
       }
-    }
+    }.controlSize(.small)
   }
   func jump(_ t: String, _ s: String, _ i: String, _ col: Color) -> some View {
     Button {

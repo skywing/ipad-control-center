@@ -15,6 +15,7 @@ final class DeckTests: XCTestCase {
     XCTAssertTrue(app.staticTexts["Control"].waitForExistence(timeout: 8))
     let rows = [
       ["Sidebar", "Go to", "Close tab", "New tab"],
+      ["Previous workspace", "Next workspace", "Previous tab", "Next tab"],
       ["Zoom pane", "Close pane", "Split right", "Split down"],
     ]
     let frames = rows.map { row in row.map { label in app.buttons[label].firstMatch.frame } }
@@ -22,7 +23,12 @@ final class DeckTests: XCTestCase {
       XCTAssertTrue(
         zip(row, row.dropFirst()).allSatisfy { $0.maxX <= $1.minX && abs($0.midY - $1.midY) < 2 })
     }
-    XCTAssertLessThan(frames[0][0].maxY, frames[1][0].minY)
+    for (above, below) in zip(frames, frames.dropFirst()) {
+      XCTAssertLessThan(above[0].maxY, below[0].minY)
+    }
+    for label in rows[1] {
+      XCTAssertTrue(app.buttons[label].isHittable)
+    }
     for removed in ["New Claude", "New Codex", "Terminal", "Zoom in pane", "Zoom out pane"] {
       XCTAssertFalse(app.buttons[removed].exists)
     }
