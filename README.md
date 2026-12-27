@@ -6,7 +6,7 @@ Native SwiftUI controller for an iPad on a coding desk, with a macOS menu bar co
 
 ## Try it
 
-Open **ControlCenter.xcodeproj** in full Xcode 16 or newer. Select the **ControlCenter** scheme and an iPad simulator. Run and tap **Explore with sample data**. Swipe left for the next page or right for the previous one. The seven dots indicate your position. Tap the connection status at the top to switch modes. Demo mode never sends commands.
+Open **ControlCenter.xcodeproj** in full Xcode 16 or newer. Select the **ControlCenter** scheme and an iPad simulator. Run and tap **Explore with sample data**. Swipe left for the next page or right for the previous one. The six dots indicate your position. Tap the connection status at the top to switch modes. Demo mode never sends commands.
 
 ## Connect a real iPad
 
@@ -46,7 +46,6 @@ xcrun simctl runtime match list
 | Page | Available controls |
 | --- | --- |
 | Control | Choose a terminal or jump to a waiting or finished agent. Toggle the sidebar, open Herdr’s Go to search, close a tab or open a new one. The second row moves to the previous or next Herdr workspace or tab. Zoom pane toggles between the focused pane and the full layout. Both close actions ask for confirmation. Close pane shows the target on the iPad. Companion runs Herdr’s `pane.close` only after you tap **Confirm close** and the tab, pane and terminal still match. Split right and Split down add panes. |
-| Automation | Preview and edit prompts. The Mac verifies the focused terminal again and uses conditional idle submission. Run tests or Git checks in a new pane. Start dev launches a managed npm process in the local space folder. |
 | Monitor | View local daily token estimates and recorded allowance windows. Refresh or open the daily breakdown. |
 | Local AI | Read oMLX throughput, memory, queue, daily tokens and loaded models. Open the admin dashboard on the Mac. |
 | Agents | Filter by state and tap a row to focus that exact session. |

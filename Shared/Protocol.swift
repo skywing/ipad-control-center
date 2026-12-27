@@ -60,7 +60,6 @@ enum HostName {
 }
 enum Page: String, CaseIterable, Codable, Identifiable {
   case control = "Control"
-  case automation = "Automation"
   case monitor = "Monitor"
   case local = "Local AI"
   case agents = "Agents"

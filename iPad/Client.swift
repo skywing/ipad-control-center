@@ -180,12 +180,12 @@ final class Client: ObservableObject {
     }
   }
 
-  func send(_ a: Action, id: String? = nil, message: String? = nil) {
+  func send(_ a: Action, id: String? = nil) {
     if a == .closePane || a == .closeTab {
       choose(a)
       return
     }
-    submit(Request(action: a, target: id ?? state.current, message: message))
+    submit(Request(action: a, target: id ?? state.current))
   }
 
   private func submit(_ request: Request) {
@@ -211,13 +211,11 @@ final class Client: ObservableObject {
 }
 enum Panel: Identifiable {
   case workspace, usage, editor
-  case prompt(String, String, Session)
   var id: String {
     switch self {
     case .workspace: return "workspace"
     case .usage: return "usage"
     case .editor: return "editor"
-    case .prompt(let title, _, _): return title
     }
   }
 }

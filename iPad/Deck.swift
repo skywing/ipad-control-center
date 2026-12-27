@@ -131,7 +131,6 @@ struct Deck: View {
         switch panel {
         case .workspace: SessionPicker()
         case .usage: UsageDetails()
-        case .prompt(let t, let p, let target): PromptEditor(title: t, target: target, text: p)
         case .editor: GridEditor()
         }
       }
@@ -165,7 +164,6 @@ struct Deck: View {
   @ViewBuilder func screen(_ page: Page) -> some View {
     switch page {
     case .control: Control()
-    case .automation: Automation()
     case .monitor: Monitor()
     case .local: LocalPanel()
     case .agents: Agents()
@@ -210,7 +208,7 @@ struct Deck: View {
         ).lineLimit(1).frame(maxWidth: 310, alignment: .leading)
         Spacer()
         if c.busy { ProgressView() }
-        Text("0\(index+1)   /   07").monospacedDigit().foregroundColor(.muted)
+        Text(String(format: "%02d   /   %02d", index + 1, Page.allCases.count)).monospacedDigit().foregroundColor(.muted)
       }
       if !c.toast.isEmpty {
         Text(c.toast).font(.headline).lineLimit(2).padding(10).background(Color.ink).frame(
