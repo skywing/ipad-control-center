@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>iPad Control Center</string>
+	<string>Control Center EW</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_ipadcc._tcp</string>

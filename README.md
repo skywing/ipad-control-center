@@ -21,14 +21,14 @@ You can sign and install the iPad app on a different compatible Mac. Keep Compan
 
 The iPad stays awake while charging by default. Change this in connection settings. Keep Companion running while using the controller. If you use launch at login, install a consistently signed build in Applications first.
 
-### Personal Team USB installation
+### Company team USB installation
 
 On macOS 27.3.1 we verified USB installation on iPadOS 16.7.16 using the Xcode 26.6 command-line tools. Apple does not officially support this combination. Leave the newer Xcode in place. The helper sets `DEVELOPER_DIR` only for its own process.
 
 1. Keep Xcode 26.6 at `/Applications/Xcode-26.6.app`, with its iOS 26.5 platform installed. The helper uses a project-local copy of [ios-deploy](https://github.com/ios-control/ios-deploy) if present, otherwise it looks for `ios-deploy` on PATH.
 2. Connect one unlocked 9.7-inch iPad Pro by USB. Trust the Mac and enable Developer Mode on the iPad.
-3. Double-click [install-personal.command](Tools/install-personal.command) or run `./Tools/install-personal.command` from this repository. It requires exactly one free Personal Team and will not select a company. It builds and installs over the existing app, then checks its bundle ID.
-4. Open iPad Control Center from the Home Screen. If prompted to trust the developer, go to Settings → General → VPN & Device Management and select your own developer account. Pair through Companion's menu bar icon.
+3. Run [install-company.command](Tools/install-company.command) with an Xcode account that can sign for Essence Work LLC. The helper checks the profile’s team, app ID, device and expiration before installing. It prints the expiration date so you can rebuild before it expires.
+4. Open **Control Center EW** from the Home Screen. The company build uses a separate app ID, so the first installation keeps the personal copy and requires fresh pairing. If prompted to trust the developer, go to Settings → General → VPN & Device Management and select your own developer account. Pair through Companion's menu bar icon.
 
 On this machine, SDK build `23F81a` required an explicit match to the installed iOS 26.5 simulator build `23F73`. The override is specific to that SDK build. To inspect or undo it, run the following in a shell with Xcode 26.6 selected. Removing it can make the iPad destination unavailable again.
 
