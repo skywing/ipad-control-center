@@ -4,7 +4,7 @@ import Foundation
 final class UsageReader {
   private struct FileTotals {
     var modified: Date
-    var counts: [Date: Int] = [:]
+    var counts: [Date: TokenCounts] = [:]
     var latest = Date.distantPast
     var limits = Limits()
   }
@@ -58,19 +58,14 @@ final class UsageReader {
             let usage = message["usage"] as? Object
           else { return }
           if let id = message["id"] as? String, !seen.insert(id).inserted { return }
-          for key in [
-            "input_tokens", "output_tokens", "cache_read_input_tokens",
-            "cache_creation_input_tokens",
-          ] { file.counts[day, default: 0] += usage[key] as? Int ?? 0 }
+          file.counts[day, default: TokenCounts()] += .claude(usage)
         } else {
           guard let event = obj["payload"] as? Object, event["type"] as? String == "token_count"
           else { return }
-          if let info = event["info"] as? Object, let last = info["last_token_usage"] as? Object,
-            let total = last["total_tokens"] as? Int
-          {
+          if let info = event["info"] as? Object, let last = info["last_token_usage"] as? Object {
             let cumulative = (info["total_token_usage"] as? Object)?["total_tokens"] as? Int
             if let cumulative, !seen.insert(String(cumulative)).inserted { return }
-            file.counts[day, default: 0] += total
+            file.counts[day, default: TokenCounts()] += .codex(last)
           }
           if let rates = event["rate_limits"] as? Object, date > file.latest,
             rates["primary"] is Object
@@ -90,6 +85,8 @@ final class UsageReader {
       days: (-6...0).compactMap {
         calendar.date(byAdding: .day, value: $0, to: today).map { Day(id: $0) }
       })
+    var claudeToday = TokenCounts()
+    var codexToday = TokenCounts()
     var latest = Date.distantPast
     let cutoff = result.days[0].id
     cache = cache.filter { $0.value.modified >= cutoff }
@@ -117,13 +114,17 @@ final class UsageReader {
         for i in result.days.indices {
           guard let n = f.counts[result.days[i].id] else { continue }
           if claude {
-            result.days[i].claude = (result.days[i].claude ?? 0) + n
+            result.days[i].claude = (result.days[i].claude ?? 0) + n.total
+            if result.days[i].id == today { claudeToday += n }
           } else {
-            result.days[i].codex = (result.days[i].codex ?? 0) + n
+            result.days[i].codex = (result.days[i].codex ?? 0) + n.total
+            if result.days[i].id == today { codexToday += n }
           }
         }
       }
     }
+    if result.days.last?.claude != nil { result.claudeToday = claudeToday }
+    if result.days.last?.codex != nil { result.codexToday = codexToday }
     result.claude = Limits.claude(in: URL(fileURLWithPath: home + "/.config"))
     if (result.codex.shortReset ?? .distantPast) < Date() { result.codex.short = nil }
     if (result.codex.weekReset ?? .distantPast) < Date() { result.codex.week = nil }

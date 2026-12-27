@@ -246,7 +246,10 @@ extension Snapshot {
       usage: Usage(
         claude: Limits(short: 72, week: 54, shortReset: Date() + 8100, weekReset: Date() + 281000),
         codex: Limits(short: 86, week: 62, shortReset: Date() + 6600, weekReset: Date() + 350000),
-        days: days, updated: Date()),
+        days: days,
+        claudeToday: TokenCounts(input: 660000, output: 95000, cached: 1045000, total: 1800000),
+        codexToday: TokenCounts(input: 873000, output: 67000, cached: 620000, total: 940000),
+        updated: Date()),
       local: LocalAI(
         state: "Online", speed: 54, memory: 19, waiting: 0, tokens: 702000,
         models: ["Qwen Coder", "DeepSeek Coder"]))

@@ -13,6 +13,19 @@ struct Limits: Codable {
   var shortReset: Date?
   var weekReset: Date?
 }
+struct TokenCounts: Codable, Equatable {
+  var input = 0
+  var output = 0
+  var cached = 0
+  var total = 0
+
+  static func += (lhs: inout Self, rhs: Self) {
+    lhs.input += rhs.input
+    lhs.output += rhs.output
+    lhs.cached += rhs.cached
+    lhs.total += rhs.total
+  }
+}
 struct Day: Codable, Identifiable {
   var id: Date
   var claude: Int?
@@ -21,6 +34,8 @@ struct Day: Codable, Identifiable {
 struct Usage: Codable {
   var claude = Limits(), codex = Limits()
   var days: [Day] = []
+  var claudeToday: TokenCounts?
+  var codexToday: TokenCounts?
   var updated: Date?
 }
 struct LocalAI: Codable {

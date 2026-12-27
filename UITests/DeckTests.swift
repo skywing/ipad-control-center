@@ -57,6 +57,14 @@ final class DeckTests: XCTestCase {
     for name in ["Monitor", "Local AI", "Agents", "Mac", "Custom"] {
       swipe(app)
       XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 4), name)
+      if name == "Monitor" {
+        let chart = app.staticTexts["Daily tokens"]
+        let table = app.staticTexts["Today’s usage"]
+        XCTAssertLessThan(chart.frame.maxX, table.frame.minX)
+        for row in ["Input", "Output", "Cached", "Total"] {
+          XCTAssertTrue(app.staticTexts[row].isHittable)
+        }
+      }
     }
     XCTAssertTrue(app.staticTexts["06   /   06"].exists)
     app.buttons["Edit grid"].firstMatch.tap()

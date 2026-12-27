@@ -8,6 +8,26 @@ struct Problem: LocalizedError {
 
 #if os(macOS)
   typealias Object = [String: Any]
+  extension TokenCounts {
+    static func claude(_ usage: Object) -> Self {
+      let input = usage["input_tokens"] as? Int ?? 0
+      let output = usage["output_tokens"] as? Int ?? 0
+      let cached =
+        (usage["cache_read_input_tokens"] as? Int ?? 0)
+        + (usage["cache_creation_input_tokens"] as? Int ?? 0)
+      return Self(input: input, output: output, cached: cached, total: input + output + cached)
+    }
+
+    static func codex(_ usage: Object) -> Self {
+      let input = usage["input_tokens"] as? Int ?? 0
+      let output = usage["output_tokens"] as? Int ?? 0
+      // Cached input and reasoning output are already part of Codex's reported totals.
+      return Self(
+        input: input, output: output, cached: usage["cached_input_tokens"] as? Int ?? 0,
+        total: usage["total_tokens"] as? Int ?? (input + output))
+    }
+  }
+
   struct Workspace {
     var sessions: [Session] = []
     var current: String?

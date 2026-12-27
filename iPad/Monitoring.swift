@@ -33,31 +33,10 @@ struct Monitor: View {
         limits("Claude", "sparkles", usage.claude, .peach)
         limits("Codex", "terminal", usage.codex, .sky)
       }
-      VStack(alignment: .leading, spacing: 14) {
-        HStack {
-          Text("Daily tokens").font(.title2.bold())
-          Spacer()
-          Text("• Claude").foregroundColor(.peach)
-          Text("• Codex").foregroundColor(.sky)
-        }
-        if usage.days.contains(where: { $0.claude != nil || $0.codex != nil }) {
-          Chart(usage.days) { d in
-            BarMark(x: .value("Day", d.id, unit: .day), y: .value("Tokens", d.claude ?? 0))
-              .position(by: .value("Provider", "Claude")).foregroundStyle(Color.peach)
-            BarMark(x: .value("Day", d.id, unit: .day), y: .value("Tokens", d.codex ?? 0)).position(
-              by: .value("Provider", "Codex")
-            ).foregroundStyle(Color.sky)
-          }.chartXAxis {
-            AxisMarks(values: .stride(by: .day)) { _ in
-              AxisValueLabel(format: .dateTime.weekday(.abbreviated))
-            }
-          }
-          .chartLegend(.hidden)
-        } else {
-          Text(usage.updated == nil ? "Reading usage…" : "No recent local usage found.")
-            .foregroundColor(.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }.padding(24).surface(Color(hex: 0x151e29))
+      HStack(spacing: 16) {
+        dailyChart.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20).surface()
+        todayTable.frame(maxWidth: .infinity, maxHeight: .infinity).padding(20).surface()
+      }
       HStack(spacing: 16) {
         Refresh()
         Button {
@@ -68,6 +47,72 @@ struct Monitor: View {
         Spacer()
         if let date = usage.updated { Text("Updated ") + Text(date, style: .time) }
       }
+    }
+  }
+
+  private var dailyChart: some View {
+    let days = usage.days.suffix(3)
+    return VStack(alignment: .leading, spacing: 16) {
+      HStack {
+        Text("Daily tokens").font(.title2.bold())
+        Spacer()
+        Text("• Claude").foregroundColor(.peach)
+        Text("• Codex").foregroundColor(.sky)
+      }
+      if days.contains(where: { $0.claude != nil || $0.codex != nil }) {
+        Chart(days) { day in
+          let label =
+            day.id == days.last?.id ? "Today" : day.id.formatted(.dateTime.weekday(.abbreviated))
+          BarMark(x: .value("Day", label), y: .value("Tokens", day.claude ?? 0))
+            .position(by: .value("Provider", "Claude")).foregroundStyle(Color.peach)
+          BarMark(x: .value("Day", label), y: .value("Tokens", day.codex ?? 0))
+            .position(by: .value("Provider", "Codex")).foregroundStyle(Color.sky)
+        }
+        .chartYAxis {
+          AxisMarks(values: .automatic(desiredCount: 4)) { value in
+            AxisGridLine()
+            if let n = value.as(Int.self) {
+              AxisValueLabel { Text(compact(n)) }
+            }
+          }
+        }
+        .chartLegend(.hidden)
+      } else {
+        Text(usage.updated == nil ? "Reading usage…" : "No usage in the last three days.")
+          .foregroundColor(.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+  }
+
+  private func compact(_ value: Int?) -> String {
+    value?.formatted(.number.notation(.compactName).precision(.significantDigits(1...3))) ?? "—"
+  }
+
+  private func tokenRow(_ name: String, _ field: KeyPath<TokenCounts, Int>) -> some View {
+    GridRow {
+      Text(name)
+      Text(compact(usage.claudeToday?[keyPath: field]))
+      Text(compact(usage.codexToday?[keyPath: field]))
+    }
+  }
+
+  private var todayTable: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 10) {
+        GridRow {
+          Text("Today’s usage").font(.title2.bold()).fixedSize().gridColumnAlignment(.leading)
+          Text("Claude").foregroundColor(.peach).frame(maxWidth: .infinity, alignment: .trailing)
+          Text("Codex").foregroundColor(.sky).frame(maxWidth: .infinity, alignment: .trailing)
+        }.font(.headline)
+        Divider()
+        tokenRow("Input", \.input)
+        tokenRow("Output", \.output)
+        tokenRow("Cached", \.cached)
+        Divider()
+        tokenRow("Total", \.total).font(.title3.bold())
+      }.monospacedDigit()
+      Spacer(minLength: 0)
+      Text("Codex includes cached tokens in input.").font(.footnote).foregroundColor(.muted)
     }
   }
 }

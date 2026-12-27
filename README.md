@@ -46,7 +46,7 @@ xcrun simctl runtime match list
 | Page | Available controls |
 | --- | --- |
 | Control | Choose a terminal or jump to a waiting or finished agent. Toggle the sidebar, open Herdr’s Go to search, close a tab or open a new one. The second row moves to the previous or next Herdr workspace or tab. Zoom pane toggles between the focused pane and the full layout. Both close actions ask for confirmation. Close pane shows the target on the iPad. Companion runs Herdr’s `pane.close` only after you tap **Confirm close** and the tab, pane and terminal still match. Split right and Split down add panes. |
-| Monitor | View local daily token estimates and recorded allowance windows. Refresh or open the daily breakdown. |
+| [Monitor](design/monitor.png) | Compare Claude and Codex totals for the last three days alongside today’s input, output, cached and total tokens. Usage details retains all seven days. |
 | Local AI | Read oMLX throughput, memory, queue, daily tokens and loaded models. Open the admin dashboard on the Mac. |
 | Agents | Filter by state and tap a row to focus that exact session. |
 | Mac | Open VS Code, Terminal, Safari or Herdr. Arrange the focused window, restore the last arrangement, select a screenshot to copy or control sound. |
@@ -56,7 +56,7 @@ xcrun simctl runtime match list
 
 - **Herdr** needs the Desktop and Core CLIs at `~/.local/bin/herdr-app` and `~/.local/bin/hc`. AI session buttons also need the relevant CLIs in the Herdr environment. Opening an agent does not answer a pending approval.
 - **Development** expects npm on the Mac and a trusted project. Check the folder before confirming. Tests and dev scripts execute project code. Start coding opens VS Code, runs `npm run dev` and opens `http://localhost:3000`. Review changes runs `git diff` and `npm test`. End session opens Git status and interrupts only a server launched by this Companion for the current space. Project docs opens the local README. Focus mode runs a Mac shortcut named **Control Center Focus** that you configure in Shortcuts.
-- **Usage** is estimated from recent JSONL files in `~/.claude/projects` and `~/.codex/sessions`. Cached tokens are included. Local records can be missing or duplicated. Codex limits come from recorded rate-limit events. A dash means unavailable or expired. No billing API is called.
+- **Usage** is estimated from recent JSONL files in `~/.claude/projects` and `~/.codex/sessions`. Claude’s cached row combines cache reads and writes, separate from input. Codex includes cached tokens in input and reasoning tokens in output. Totals count each only once. Local records can be missing or duplicated. Codex limits come from recorded rate-limit events. A dash means unavailable or expired. No billing API is called.
 - **Optional Claude limits** use [Tools/claude-status.sh](Tools/claude-status.sh). If you want this integration, configure Claude Code's status line command to invoke the script by absolute path. It reads the status JSON on standard input and saves only usage percentages and reset times to `~/.config/ipad-control-center/claude.json`. If you already use the Herdr Deck status line, keep it. Companion reads valid windows from its local numeric snapshot at `~/.config/herdr-deck/claude.json` when the corresponding native window is missing, invalid or expired. Nothing is written to the other project or to Claude settings.
 - **oMLX** defaults to **This Mac**, reading the port and API key from `~/.omlx/settings.json` for requests to 127.0.0.1. Monitor and Local AI refresh only when selected.
 
