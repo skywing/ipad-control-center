@@ -13,3 +13,39 @@ coverage/
 DerivedData/
 xcuserdata/
 *.xcuserstate
+
+# Xcode build products and diagnostic exports
+build/
+*.app/
+*.ipa
+*.xcarchive/
+*.xcresult/
+*.dSYM/
+*.dSYM.zip
+*.xccheckout
+*.xcscmblueprint
+
+# Apple signing material and Keychain exports
+*.mobileprovision
+*.provisionprofile
+*.p8
+*.p12
+*.pfx
+*.cer
+*.certSigningRequest
+*.keychain
+*.keychain-db
+
+# Local credentials, pairing data and machine-specific settings
+*.key
+*.pem
+*.local.xcconfig
+Local.xcconfig
+Secrets.xcconfig
+Secrets.plist
+credentials.json
+secrets.json
+pairing.json
+.omlx/
+.claude/
+.codex/
