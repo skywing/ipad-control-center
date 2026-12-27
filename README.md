@@ -1,36 +1,74 @@
 # iPad Control Center
 
-Native SwiftUI controller for an iPad on a coding desk, with a macOS menu bar companion. Designed for the 9.7-inch iPad Pro in landscape, starting at iPadOS 16.0. The Mac handles commands, terminal discovery and usage data. No browser, cloud relay, Ulanzi software or Herdr Deck checkout is needed.
+Turn an iPad into a desk controller for your Mac. Jump to a waiting Claude Code or Codex session, split a Herdr pane, check token usage, or arrange Mac windows with a tap.
 
-![Control page in the iPad simulator](design/simulator.png)
+The native SwiftUI app runs in landscape on **iPadOS 16 or later**. Its **macOS 13+** menu bar companion runs commands and reads usage data on the Mac. The two apps pair over your local network. This project runs independently of Herdr Deck.
 
-## Try it
+[Try the demo](#try-the-demo) · [Pair your iPad](#pair-your-ipad) · [Configure integrations](#configure-integrations) · [Build and test](#build-and-test)
 
-Open **ControlCenter.xcodeproj** in full Xcode 16 or newer. Select the **ControlCenter** scheme and an iPad simulator. Run and tap **Explore with sample data**. Swipe left for the next page or right for the previous one. The five dots indicate your position. Tap the connection status at the top to switch modes. Demo mode never sends commands.
+## Screenshots
 
-## Connect a real iPad
+Swipe left or right to move through **Control → Monitor → Local AI → Agents → Mac**. These screenshots show the current app in the iPad simulator using sample data. Select any image to see it at full size.
 
-**For the 9.7-inch iPad Pro on iPadOS 16.7.16**, use Xcode 26.6 on macOS 26.2–26.x for direct USB development. Xcode 27.3 can compile this app for iPadOS 16, but its device support begins at version 17. A connected older iPad can appear under USB and still be unavailable as a Run destination. Compare the Deployment Targets and Device Support columns in [Apple’s Xcode compatibility table](https://developer.apple.com/xcode/system-requirements).
+### Control
 
-You can sign and install the iPad app on a different compatible Mac. Keep Companion on the Mac you want to control. Only the iPad app needs to be built on the signing Mac.
+[![Control page showing the focused Codex pane, waiting and completed sessions, and twelve Herdr controls](design/simulator.png)](design/simulator.png)
 
-1. Select the **Companion** scheme and **My Mac** (macOS 13 or later). Run the app. Click the landscape iPad icon in the menu bar and expand **Pair iPad**. Keep the QR code private.
-2. In Xcode Settings, sign in with your Apple account. Select the **ControlCenter** target, open **Signing & Capabilities**, choose your team and enable automatic signing. If the identifier is unavailable, change it to a unique one. Select your connected iPad as the run destination, trust the Mac and enable Developer Mode if prompted. Run **ControlCenter**.
-3. Put both devices on the same local network. Allow local network access and incoming connections when prompted. In the iPad app, tap **Scan pairing code**, allow camera access and scan the Mac code. The Mac name appears when the connection is ready. Use **Pair Mac** in the header to return to connection settings.
-4. Open Herdr Desktop on the Mac and try **Switch workspace**. For window placement, allow Companion in **System Settings → Privacy & Security → Accessibility**. Screenshot selection may also require Screen Recording permission. Give only the permissions you need.
+Tap **Switch workspace** to pick a terminal across Herdr workspaces and tabs. **Waiting** and **Done** cycle through matching sessions. Focusing a waiting agent leaves its approval request unanswered.
 
-The iPad stays awake while charging by default. Change this in connection settings. Keep Companion running while using the controller. If you use launch at login, install a consistently signed build in Applications first.
+| Row | What you can do |
+| --- | --- |
+| Tabs and search | Toggle the sidebar, open Herdr’s **Go to** search, close the active tab or create a tab. |
+| Navigation | Move to the previous or next workspace with the double chevrons, or the previous or next tab with the single chevrons. |
+| Panes | Toggle **Zoom pane** to expand the focused pane or restore the layout. Close the pane, split right or split down. |
 
-### Company team USB installation
+**Close pane** ends one terminal. **Close tab** ends every terminal in that tab. Both show the target and ask for confirmation. Companion checks the target again before closing it.
 
-On macOS 27.3.1 we verified USB installation on iPadOS 16.7.16 using the Xcode 26.6 command-line tools. Apple does not officially support this combination. Leave the newer Xcode in place. The helper sets `DEVELOPER_DIR` only for its own process.
+| Monitor | Local AI |
+| --- | --- |
+| [![Monitor with Claude and Codex allowances, a three-day chart and today’s token breakdown](design/monitor.png)](design/monitor.png) | [![Local AI with oMLX generation speed, memory, queue, daily tokens and loaded models](design/local-ai.png)](design/local-ai.png) |
+| Compare three days of Claude and Codex totals alongside today’s input, output and cached tokens. **Usage details** shows seven days. | Check oMLX throughput, model memory, queue depth and loaded models. **Open dashboard** opens the selected server in the Mac browser. |
 
-1. Keep Xcode 26.6 at `/Applications/Xcode-26.6.app`, with its iOS 26.5 platform installed. The helper uses a project-local copy of [ios-deploy](https://github.com/ios-control/ios-deploy) if present, otherwise it looks for `ios-deploy` on PATH.
-2. Connect one unlocked 9.7-inch iPad Pro by USB. Trust the Mac and enable Developer Mode on the iPad.
-3. Run [install-company.command](Tools/install-company.command) with an Xcode account that can sign for Essence Work LLC. The helper checks the profile’s team, app ID, device and expiration before installing. It prints the expiration date so you can rebuild before it expires.
-4. Open **Control Center EW** from the Home Screen. The company build uses a separate app ID, so the first installation keeps the personal copy and requires fresh pairing. If prompted to trust the developer, go to Settings → General → VPN & Device Management and select your own developer account. Pair through Companion's menu bar icon.
+| Agents | Mac |
+| --- | --- |
+| [![Agents with status filters and the current session highlighted](design/agents.png)](design/agents.png) | [![Mac app launchers, window layout controls, screenshot and volume buttons](design/mac.png)](design/mac.png) |
+| Filter by **Waiting**, **Working**, **Done** or **Idle**. Tap a session to focus its terminal on the Mac. | Open VS Code, Terminal, Safari or Herdr. Tile or maximize the focused window, restore its last position, copy a selected screen area or adjust audio. |
 
-On this machine, SDK build `23F81a` required an explicit match to the installed iOS 26.5 simulator build `23F73`. The override is specific to that SDK build. To inspect or undo it, run the following in a shell with Xcode 26.6 selected. Removing it can make the iPad destination unavailable again.
+## Try the demo
+
+1. Open [ControlCenter.xcodeproj](ControlCenter.xcodeproj) in Xcode. Select the **ControlCenter** scheme and an iPad simulator.
+2. Run the app in landscape. Tap **Explore with sample data** in the connection sheet.
+3. Swipe through the five pages. Demo mode sends no commands. Tap **Demo mode** in the header and choose **Exit demo** when finished.
+
+## Pair your iPad
+
+1. **Start Companion.** Select the **Companion** scheme and **My Mac** in Xcode, then run it. Click the iPad icon in the Mac menu bar and expand **Pair iPad**.
+2. **Install the iPad app.** The project defaults to Essence Work LLC signing. For the 9.7-inch iPad Pro, see [USB installation](#usb-installation). For a different team, select **ControlCenter → Signing & Capabilities**, enable automatic signing, choose your team and use a unique bundle identifier. Run the scheme on your connected iPad.
+3. **Connect both devices to the same local network.** Open **Control Center EW** on the iPad. Tap **Scan pairing code** and scan the Mac’s QR code. Allow camera and local network access on the iPad and incoming connections on the Mac when prompted.
+4. **Check the connection.** The iPad header shows the Mac name when connected. Try **Mac → Safari** to test the link, or open Herdr Desktop and tap **Control → Switch workspace**.
+
+Tap the connection status to change **Stay awake while charging** or manage pairing. Keep Companion running on the Mac. To start it automatically, install a consistently signed build in Applications and enable **Launch at login** in the menu bar panel.
+
+### USB installation
+
+The company installer has been tested with a **9.7-inch iPad Pro running iPadOS 16.7.16**, Xcode 26.6 command-line tools and macOS 27.3.1. It selects Xcode for its own process only. If an older iPad is missing as a run destination, compare device support and deployment targets in [Apple’s Xcode compatibility table](https://developer.apple.com/xcode/system-requirements).
+
+1. Sign in to Xcode with an account authorized to sign for Essence Work LLC. Install Xcode 26.6 at `/Applications/Xcode-26.6.app` or set `ICC_XCODE` to its app path. Install [ios-deploy](https://github.com/ios-control/ios-deploy) on your PATH if the project-local copy is absent.
+2. Connect one unlocked 9.7-inch iPad Pro over USB. Trust the Mac and enable Developer Mode on the iPad.
+3. Run [Tools/install-company.command](Tools/install-company.command) from the repository root.
+
+```sh
+./Tools/install-company.command
+```
+
+The helper allows Xcode to register the device and update provisioning. It checks the signature, team, app ID, device and profile expiration, then installs and verifies the app. Rebuild before the printed expiration date. The helper rejects profiles with seven days or less remaining.
+
+The company build uses a separate app ID from the earlier personal build. If both are installed, open **Control Center EW** and pair it once.
+
+<details>
+<summary>Xcode 26.6 runtime troubleshooting</summary>
+
+The original development Mac needed SDK build `23F81a` matched to the installed iOS 26.5 simulator build `23F73`. Inspect the current match before changing it. Restoring automatic selection can make the iPad unavailable again.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode-26.6.app/Contents/Developer
@@ -39,38 +77,43 @@ xcrun simctl runtime match list
 # xcrun simctl runtime match set iphoneos26.5 --default --sdkBuild 23F81a
 ```
 
-[Apple's free provisioning profiles expire after seven days](https://developer.apple.com/help/account/basics/about-your-developer-account/). Run the helper again to renew the installation. Keep the same bundle identifier and signing team.
+</details>
 
-## Pages
+## Configure integrations
 
-| Page | Available controls |
-| --- | --- |
-| Control | Choose a terminal or jump to a waiting or finished agent. Toggle the sidebar, open Herdr’s Go to search, close a tab or open a new one. The second row moves to the previous or next Herdr workspace or tab. Zoom pane toggles between the focused pane and the full layout. Both close actions ask for confirmation. Close pane shows the target on the iPad. Companion runs Herdr’s `pane.close` only after you tap **Confirm close** and the tab, pane and terminal still match. Split right and Split down add panes. |
-| [Monitor](design/monitor.png) | Compare Claude and Codex totals for the last three days alongside today’s input, output, cached and total tokens. Usage details retains all seven days. |
-| Local AI | Read oMLX throughput, memory, queue, daily tokens and loaded models. Open the admin dashboard on the Mac. |
-| Agents | Filter by state and tap a row to focus that exact session. |
-| Mac | Open VS Code, Terminal, Safari or Herdr. Arrange the focused window, restore the last arrangement, select a screenshot to copy or control sound. |
+### Herdr and Mac controls
 
-### Integrations
+- **Control and Agents** use Herdr Desktop and its CLI at `~/.local/bin/herdr-app`. Open a terminal in Herdr to enable pane controls.
+- **Window placement** requires Accessibility access for Companion. Choose **Window control permissions** in the menu bar panel. **Restore** applies to the last window arranged by Companion while that window is focused.
+- **Screenshot** starts an interactive selection on the Mac and copies it to the clipboard. macOS may ask for screen recording permission.
 
-- **Herdr** needs the Desktop and Core CLIs at `~/.local/bin/herdr-app` and `~/.local/bin/hc`. AI session buttons also need the relevant CLIs in the Herdr environment. Opening an agent does not answer a pending approval.
-- **Usage** is estimated from recent JSONL files in `~/.claude/projects` and `~/.codex/sessions`. Claude’s cached row combines cache reads and writes, separate from input. Codex includes cached tokens in input and reasoning tokens in output. Totals count each only once. Local records can be missing or duplicated. Codex limits come from recorded rate-limit events. A dash means unavailable or expired. No billing API is called.
-- **Optional Claude limits** use [Tools/claude-status.sh](Tools/claude-status.sh). If you want this integration, configure Claude Code's status line command to invoke the script by absolute path. It reads the status JSON on standard input and saves only usage percentages and reset times to `~/.config/ipad-control-center/claude.json`. If you already use the Herdr Deck status line, keep it. Companion reads valid windows from its local numeric snapshot at `~/.config/herdr-deck/claude.json` when the corresponding native window is missing, invalid or expired. Nothing is written to the other project or to Claude settings.
-- **oMLX** defaults to **This Mac**, reading the port and API key from `~/.omlx/settings.json` for requests to 127.0.0.1. Monitor and Local AI refresh only when selected.
+### Claude Code and Codex
 
-### Choose another oMLX server
+Monitor reads local session logs from `~/.claude/projects` and `~/.codex/sessions` on the Mac. It refreshes about once a minute while visible. Tap **Refresh** for a new reading. The iPad receives aggregate estimates. Missing or duplicate records can affect the totals.
 
-Open Companion in the Mac menu bar and expand **oMLX server**. Enter the server's base URL, such as `https://studio.local:8443`, and its API key if required. Omit `/admin` and `/v1`. Choose **Test & use**. The server must be reachable from the Mac and expose the oMLX admin stats API. A proxy prefix is supported. A server exposing only an OpenAI-compatible chat API will not work.
+- **Claude** reports cache reads and writes separately from input. **Cached** combines both.
+- **Codex** includes cached tokens in input and reasoning tokens in output. Adding the cached row to the total would double-count those tokens.
+- **5 hours** and **7 days** show the remaining allowance and reset time from recorded usage events. A dash means the reading is unavailable or expired.
 
-Companion keeps the current selection if the test fails. On success it saves the custom address and key in the Mac Keychain. Local AI and Open dashboard use that endpoint. The dashboard uses the Mac browser's own login. The key is never sent to the iPad. HTTP requires explicit confirmation and exposes the key in transit. Prefer HTTPS with a certificate trusted by the Mac. Redirects are rejected. **Use this Mac** clears the saved custom endpoint and key.
+If Claude totals appear but its allowance bars are empty, configure Claude Code’s status line to run [Tools/claude-status.sh](Tools/claude-status.sh) by absolute path. The script reads JSON from standard input and stores only percentages and reset times in `~/.config/ipad-control-center/claude.json`. If you already use the Herdr Deck status line, you can keep it. Companion reads missing or expired windows from `~/.config/herdr-deck/claude.json` when available.
 
-### Pairing and trust
+### oMLX
 
-Bonjour resolves a random service name. The QR code contains a 256-bit shared secret stored in Keychain. The apps use Network.framework with TLS-PSK and length-prefixed JSON. Anyone with the code can issue the supported commands, including prompts that can cause file changes. Pair only your own device on a trusted network. One active connection is supported. **Forget Mac** clears the iPad key. **Reset pairing** on the Mac disconnects clients and invalidates all prior codes. There is no remote shell input field. Disconnected commands are never queued for replay.
+**This Mac** reads the port and optional API key from `~/.omlx/settings.json`. To monitor another server, open **Companion → oMLX server**, enter the base URL and optional API key, then choose **Test & use**. For example, use `https://studio.local:8443` without `/admin` or `/v1`. The server must expose the oMLX admin statistics API. Local AI polls every few seconds while visible.
 
-## Development
+A failed test leaves the current server selected. On success, Companion saves the custom address and key in the Mac Keychain. The key stays on the Mac. **Use this Mac** removes the saved custom configuration. Prefer HTTPS with a trusted certificate. Unencrypted HTTP exposes the key in transit and requires explicit confirmation. Redirects are rejected.
 
-If Command Line Tools is the default, set the developer directory for this shell. No global toolchain change is necessary.
+## Pairing and privacy
+
+Keep the pairing QR code private. Anyone with it can issue commands on the Mac. The apps use Bonjour for discovery, TLS with a shared key for communication and Keychain for stored pairing data. Companion accepts one active iPad connection at a time.
+
+- **Forget Mac** removes the pairing from the iPad.
+- **Reset pairing** in Companion disconnects the iPad, invalidates the old code and prevents queued commands from the previous connection from starting. Scan the new code to reconnect.
+- Keep signing files, local settings, credentials and pairing screenshots out of Git. See [.gitignore](.gitignore) for the excluded file patterns.
+
+## Build and test
+
+Run these checks from the repository root with full Xcode installed. The iPad build below skips signing.
 
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -79,6 +122,6 @@ xcodebuild -project ControlCenter.xcodeproj -scheme Companion -destination 'plat
 xcodebuild -project ControlCenter.xcodeproj -scheme ControlCenter -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
 
-For the UI smoke test select ControlCenter and an installed iPad simulator in Xcode, then choose Product → Test. Tests use demo data. The Swift package contains only the shared code and its tests. Open the Xcode project to run the apps.
+For the UI smoke test, select **ControlCenter** and an iPad simulator in Xcode, then choose **Product → Test**. The test uses demo data and checks the five-page swipe order, close confirmations and Monitor layout.
 
-The [original screen designs](design/screens) and [button guide](design/iPad-Control-Center-Guide.pdf) document the concept. The table above describes the current implementation.
+The [original mockups](design/screens) and [early button guide](design/iPad-Control-Center-Guide.pdf) are archived design references. They include pages that have since been removed.
