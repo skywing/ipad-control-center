@@ -122,12 +122,20 @@ final class Server: ObservableObject {
     let endpoint = customServer
     commands.async { [self] in
       let message: String
-      do { message = try actions.execute(request, customServer: endpoint) } catch {
+      do {
+        message = try actions.execute(request, customServer: endpoint) {
+          // Link.stop() clears active synchronously on the main queue.
+          guard DispatchQueue.main.sync(execute: { self.active === link }) else {
+            throw Problem("Connection closed.")
+          }
+        }
+      } catch {
         message =
           (error as? Problem)?.detail ?? "Action failed. Check the app or permissions on your Mac."
       }
       DispatchQueue.main.async { [self] in
         busy = false
+        guard active === link else { return }
         last = message
         link.send(Packet(feedback: message))
         tick()
@@ -146,6 +154,7 @@ final class Server: ObservableObject {
           state.sessions = workspace?.sessions ?? []
           state.current = workspace?.current
           state.activeTab = workspace?.activeTab
+          state.projectFolder = workspace?.projectFolder
           state.herdr = workspace != nil
           self.active?.send(Packet(state: state))
         }

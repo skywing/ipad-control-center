@@ -1,28 +1,6 @@
 import AppKit
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
-func run(_ path: String, _ args: [String] = [], timeout: Double = 6) throws -> Data {
-  let p = Process()
-  let out = Pipe()
-  p.executableURL = URL(fileURLWithPath: path)
-  p.arguments = args
-  var env = ProcessInfo.processInfo.environment
-  env["PATH"] =
-    home + "/.local/bin:" + home
-    + "/.npm-global/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
-  p.environment = env
-  p.standardOutput = out
-  p.standardError = FileHandle.nullDevice
-  p.standardInput = FileHandle.nullDevice
-  try p.run()
-  DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-  let data = out.fileHandleForReading.readDataToEndOfFile()
-  p.waitUntilExit()
-  guard p.terminationStatus == 0 else {
-    throw Problem("Command failed. Check the app, target and Mac permissions.")
-  }
-  return data
-}
 func object(_ data: Data) throws -> Object {
   guard let value = try JSONSerialization.jsonObject(with: data) as? Object else {
     throw Problem("Unexpected server response.")
@@ -49,21 +27,30 @@ final class Actions {
   private var restore: (AXUIElement, CGPoint, CGSize)?
   private var servers: [String: Process] = [:]
   func shutdown() { for process in servers.values where process.isRunning { process.interrupt() } }
-  func execute(_ request: Request, customServer: OMLXEndpoint?) throws -> String {
+  func execute(_ request: Request, customServer: OMLXEndpoint?, checkConnection: () throws -> Void)
+    throws -> String
+  {
+    try checkConnection()
     let a = request.action
     let workspace = (a.requiresTarget || a == .focus) ? try Herdr.read() : nil
     let target = try workspace?.validate(request)
-    let folder = workspace?.folder
+    let folder = workspace?.projectFolder
+    try checkConnection()
     func split(_ argv: [String], _ direction: String = "down") throws {
       guard let target else { throw Problem("No active pane") }
       try Herdr.perform("pane.split", ["direction": direction, "pane": target.pane, "argv": argv])
     }
     func command(_ args: [String]) throws {
+      // A new pane can inherit a different working directory from the focused shell.
+      var argv = args
+      if a.requiresProject, let folder {
+        argv = ["/bin/sh", "-c", "cd \"$1\" && shift && exec \"$@\"", "icc", folder] + args
+      }
       try split(
         [
           "/bin/sh", "-c", "\"$@\"; printf '\\nExit %s · Return to close' \"$?\"; read -r line",
           "icc",
-        ] + args)
+        ] + argv)
     }
     switch a {
     case .focus:
@@ -86,6 +73,7 @@ final class Actions {
       try openApp("Herdr")
     case .closeTab:
       let args = try Herdr.read().closeArguments(for: request)
+      try checkConnection()
       try Herdr.perform("tab.close", args)
     case .shell: try split(["/bin/zsh", "-l"], "right")
     case .tab: try Herdr.perform("tab.new")
@@ -139,6 +127,7 @@ final class Actions {
         return "Stop requested for this project's server"
       }
       if a == .startCoding { _ = try run("/usr/bin/open", ["-a", "Visual Studio Code", folder]) }
+      try checkConnection()
       if servers[folder]?.isRunning != true {
         guard
           FileManager.default.fileExists(atPath: url.appendingPathComponent("package.json").path)
@@ -168,7 +157,10 @@ final class Actions {
           throw Problem("Dev server exited. Check the log on the Mac.")
         }
       }
-      if a == .startCoding { _ = try run("/usr/bin/open", ["http://localhost:3000"]) }
+      if a == .startCoding {
+        try checkConnection()
+        _ = try run("/usr/bin/open", ["http://localhost:3000"])
+      }
       return "npm run dev is running"
     case .refresh: break
     }
@@ -180,11 +172,16 @@ final class Actions {
       throw Problem("Allow Companion in Mac Accessibility settings.")
     }
     let failure = Problem("Cannot arrange this window.")
+    var app: CFTypeRef?
     var element: CFTypeRef?
     guard
       AXUIElementCopyAttributeValue(
-        AXUIElementCreateSystemWide(), kAXFocusedWindowAttribute as CFString, &element) == .success,
-      let element
+        AXUIElementCreateSystemWide(), kAXFocusedApplicationAttribute as CFString, &app)
+        == .success,
+      let app, CFGetTypeID(app) == AXUIElementGetTypeID(),
+      AXUIElementCopyAttributeValue(
+        app as! AXUIElement, kAXFocusedWindowAttribute as CFString, &element) == .success,
+      let element, CFGetTypeID(element) == AXUIElementGetTypeID()
     else { throw failure }
     let win = element as! AXUIElement
     var pos = CGPoint.zero

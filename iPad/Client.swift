@@ -127,7 +127,7 @@ final class Client: ObservableObject {
   enum Confirmation {
     case closePane(Session, TabTarget)
     case closeTab(TabTarget)
-    case run(Action, Session)
+    case run(Action, Session, String)
   }
 
   func choose(_ a: Action) {
@@ -145,12 +145,12 @@ final class Client: ObservableObject {
         return
       }
       confirm = .closeTab(tab)
-    case .tests, .dev, .startCoding, .endSession, .reviewChanges:
-      guard let session = state.focused else {
-        display("Select a Herdr pane first.")
+    case _ where a.requiresProject:
+      guard let session = state.focused, let folder = state.projectFolder else {
+        display("Choose a local project space first.")
         return
       }
-      confirm = .run(a, session)
+      confirm = .run(a, session, folder)
     default:
       send(a)
     }
@@ -175,13 +175,17 @@ final class Client: ObservableObject {
         return
       }
       submit(Request(action: .closeTab, tabID: tab.id))
-    case .run(let action, let session):
-      send(action, id: session.id)
+    case .run(let action, let session, let folder):
+      guard state.projectFolder == folder else {
+        display("Project folder changed. Confirm the folder again.")
+        return
+      }
+      submit(Request(action: action, target: session.id, confirmedFolder: folder))
     }
   }
 
   func send(_ a: Action, id: String? = nil) {
-    if a == .closePane || a == .closeTab {
+    if a == .closePane || a == .closeTab || a.requiresProject {
       choose(a)
       return
     }
@@ -246,7 +250,7 @@ extension Snapshot {
         claude: Limits(short: 72, week: 54, shortReset: Date() + 8100, weekReset: Date() + 281000),
         codex: Limits(short: 86, week: 62, shortReset: Date() + 6600, weekReset: Date() + 350000),
         days: days,
-        claudeToday: TokenCounts(input: 660000, output: 95000, cached: 1045000, total: 1800000),
+        claudeToday: TokenCounts(input: 660000, output: 95000, cached: 1_045_000, total: 1_800_000),
         codexToday: TokenCounts(input: 873000, output: 67000, cached: 620000, total: 940000),
         updated: Date()),
       local: LocalAI(

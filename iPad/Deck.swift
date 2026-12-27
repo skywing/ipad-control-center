@@ -155,8 +155,8 @@ struct Deck: View {
           )
         case .closeTab(let tab):
           Text("\(tab.space) / \(tab.name)\nThis ends every terminal in this tab.")
-        case .run(let action, let session):
-          Text(session.location + "\n" + action.summary)
+        case .run(let action, let session, let folder):
+          Text(session.location + "\n" + folder + "\n\n" + action.summary)
         }
       }
   }
@@ -206,7 +206,8 @@ struct Deck: View {
         ).lineLimit(1).frame(maxWidth: 310, alignment: .leading)
         Spacer()
         if c.busy { ProgressView() }
-        Text(String(format: "%02d   /   %02d", index + 1, Page.allCases.count)).monospacedDigit().foregroundColor(.muted)
+        Text(String(format: "%02d   /   %02d", index + 1, Page.allCases.count)).monospacedDigit()
+          .foregroundColor(.muted)
       }
       if !c.toast.isEmpty {
         Text(c.toast).font(.headline).lineLimit(2).padding(10).background(Color.ink).frame(

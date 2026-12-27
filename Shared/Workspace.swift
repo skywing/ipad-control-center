@@ -31,7 +31,7 @@ struct Problem: LocalizedError {
   struct Workspace {
     var sessions: [Session] = []
     var current: String?
-    var folder: String?
+    var projectFolder: String?
     var activeTab: TabTarget?
     init(_ tree: Object, _ status: Object) {
       let blocked = (status["overlays"] as? [Any])?.isEmpty == false
@@ -55,7 +55,11 @@ struct Problem: LocalizedError {
                 tab: tab["name"] as? String ?? "Tab", status: term["status"] as? String ?? "idle"))
             if selected, status["focused_pane"] as? String == pane {
               current = id
-              if space["machine"] as? String == nil { folder = space["folder"] as? String }
+              if space["machine"] as? String == nil,
+                let path = space["folder"] as? String, path.hasPrefix("/")
+              {
+                projectFolder = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+              }
             }
           }
         }
@@ -72,6 +76,11 @@ struct Problem: LocalizedError {
       guard let id = request.target, let session = sessions.first(where: { $0.id == id }),
         request.action == .focus || current == id
       else { throw Problem("Focus changed. Select the target again.") }
+      if request.action.requiresProject {
+        guard let projectFolder, request.confirmedFolder == projectFolder else {
+          throw Problem("Project folder changed or unavailable. Confirm the folder again.")
+        }
+      }
       if request.action == .closePane {
         guard request.paneCloseConfirmed == true else {
           throw Problem("Confirm Close pane on the iPad first.")

@@ -62,10 +62,26 @@ final class WorkspaceTests: XCTestCase {
     XCTAssertEqual(
       try JSONDecoder().decode([Action].self, from: saved), [.zoom, .zoom, .closePane])
   }
+  func testProjectCommandsRequireTheConfirmedLocalFolder() throws {
+    var workspace = fixture()
+    let folder = try XCTUnwrap(workspace.projectFolder)
+    for action in [Action.dev, .tests, .startCoding, .reviewChanges, .endSession] {
+      let request = Request(action: action, target: "t1", confirmedFolder: folder)
+      XCTAssertNoThrow(try workspace.validate(request))
+      XCTAssertThrowsError(try workspace.validate(Request(action: action, target: "t1")))
+      workspace.projectFolder = "/different"
+      XCTAssertThrowsError(try workspace.validate(request))
+      workspace.projectFolder = nil
+      XCTAssertThrowsError(try workspace.validate(request))
+      workspace.projectFolder = folder
+    }
+  }
+
   func testIdlePrompt() {
     let w = fixture()
     XCTAssertEqual(w.current, "t1")
-    XCTAssertEqual(w.folder, "/tmp/project")
+    XCTAssertEqual(
+      w.projectFolder, URL(fileURLWithPath: "/tmp/project").resolvingSymlinksInPath().path)
     XCTAssertNoThrow(try w.validate(Request(action: .prompt, target: "t1", message: "Review")))
   }
   func testRejectPrompts() {

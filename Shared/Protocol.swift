@@ -52,6 +52,7 @@ struct TabTarget: Codable, Equatable {
 }
 struct Snapshot: Codable {
   var activeTab: TabTarget?
+  var projectFolder: String?
   var host = HostName.value
   var sessions: [Session] = []
   var current: String?
@@ -99,11 +100,14 @@ enum Action: String, Codable, CaseIterable, Identifiable {
     }
     self = action
   }
+  var requiresProject: Bool {
+    [.tests, .dev, .startCoding, .endSession, .reviewChanges].contains(self)
+  }
   var requiresTarget: Bool {
-    [
-      .prompt, .tests, .dev, .status, .diff, .splitRight, .splitDown, .zoom, .closePane, .shell,
-      .startCoding,
-      .reviewChanges, .endSession, .docs, .tab, .claude, .codex,
+    if requiresProject { return true }
+    return [
+      .prompt, .status, .diff, .splitRight, .splitDown, .zoom, .closePane, .shell,
+      .docs, .tab, .claude, .codex,
     ].contains(self)
   }
 }
@@ -114,6 +118,7 @@ struct Request: Codable {
   var tabID: String?
   var paneID: String?
   var paneCloseConfirmed: Bool?
+  var confirmedFolder: String?
 }
 struct Packet: Codable {
   var page: Page?
