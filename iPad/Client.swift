@@ -210,12 +210,11 @@ final class Client: ObservableObject {
   }
 }
 enum Panel: Identifiable {
-  case workspace, usage, editor
+  case workspace, usage
   var id: String {
     switch self {
     case .workspace: return "workspace"
     case .usage: return "usage"
-    case .editor: return "editor"
     }
   }
 }

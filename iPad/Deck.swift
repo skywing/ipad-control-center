@@ -131,7 +131,6 @@ struct Deck: View {
         switch panel {
         case .workspace: SessionPicker()
         case .usage: UsageDetails()
-        case .editor: GridEditor()
         }
       }
       .alert(
@@ -168,7 +167,6 @@ struct Deck: View {
     case .local: LocalPanel()
     case .agents: Agents()
     case .mac: MacPanel()
-    case .custom: CustomPanel()
     }
   }
   var header: some View {

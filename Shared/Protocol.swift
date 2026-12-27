@@ -79,7 +79,6 @@ enum Page: String, CaseIterable, Codable, Identifiable {
   case local = "Local AI"
   case agents = "Agents"
   case mac = "Mac"
-  case custom = "Custom"
   var id: Self { self }
 }
 enum Action: String, Codable, CaseIterable, Identifiable {

@@ -6,7 +6,7 @@ final class DeckTests: XCTestCase {
     let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.53))
     (back ? b : a).press(forDuration: 0.05, thenDragTo: back ? a : b)
   }
-  @MainActor func testSixPageNavigationAndWorkspaceControls() {
+  @MainActor func testFivePageNavigationAndWorkspaceControls() {
     continueAfterFailure = false
     let app = XCUIApplication()
     app.launchArguments = ["-demo"]
@@ -53,8 +53,8 @@ final class DeckTests: XCTestCase {
     XCTAssertTrue(pane.waitForExistence(timeout: 4))
     pane.buttons["Confirm close"].tap()
     XCTAssertTrue(submitted.waitForExistence(timeout: 3))
-    XCTAssertTrue(app.staticTexts["01   /   06"].exists)
-    for name in ["Monitor", "Local AI", "Agents", "Mac", "Custom"] {
+    XCTAssertTrue(app.staticTexts["01   /   05"].exists)
+    for name in ["Monitor", "Local AI", "Agents", "Mac"] {
       swipe(app)
       XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 4), name)
       if name == "Monitor" {
@@ -66,11 +66,11 @@ final class DeckTests: XCTestCase {
         }
       }
     }
-    XCTAssertTrue(app.staticTexts["06   /   06"].exists)
-    app.buttons["Edit grid"].firstMatch.tap()
-    XCTAssertTrue(app.navigationBars["Shortcut grid"].waitForExistence(timeout: 4))
-    app.buttons["Cancel"].firstMatch.tap()
-    swipe(app, back: true)
+    XCTAssertTrue(app.staticTexts["05   /   05"].exists)
+    swipe(app)
     XCTAssertTrue(app.staticTexts["Mac"].waitForExistence(timeout: 4))
+    XCTAssertFalse(app.buttons["Edit grid"].exists)
+    swipe(app, back: true)
+    XCTAssertTrue(app.staticTexts["Agents"].waitForExistence(timeout: 4))
   }
 }
