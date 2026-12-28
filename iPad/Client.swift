@@ -7,7 +7,7 @@ final class Client: ObservableObject {
   @Published private(set) var state = Snapshot()
   @Published private(set) var online = false
   @Published private(set) var demo = false
-  @Published private(set) var paired = false
+  @Published private(set) var macs = PairedMacs()
   @Published private(set) var busy = false
   @Published var toast = ""
   @Published var settings = false
@@ -19,17 +19,32 @@ final class Client: ObservableObject {
   private var retry: DispatchWorkItem?
   private var clear: DispatchWorkItem?
   private var timeout: DispatchWorkItem?
-  private var credential: Pairing?
+  private let account = "companion-v1"
+  private var loaded = false
+  private var paired: Bool { macs.selected != nil }
   var available: Bool { online || demo }
   var status: String {
-    demo ? "Demo mode" : online ? state.host : paired ? "Reconnecting…" : "Pair Mac"
+    if demo { return "Demo mode" }
+    guard let mac = macs.selected else { return macs.entries.isEmpty ? "Pair Mac" : "Choose Mac" }
+    let label = macs.label(for: mac)
+    return online ? label : "Connecting · " + label
   }
   init() {
     UIDevice.current.isBatteryMonitoringEnabled = true
+    #if DEBUG
+      if testingSwitcher {
+        macs.add(Pairing())
+        macs.learnHost("Office")
+        macs.add(Pairing())
+        macs.learnHost("Studio")
+        loaded = true
+        return
+      }
+    #endif
     do {
-      credential = try Vault.read()
-      paired = credential != nil
-    } catch { toast = "Keychain unavailable" }
+      macs = try PairedMacs.load(Vault.readData(account: account))
+      loaded = true
+    } catch { toast = "Keychain unavailable. Unlock the iPad and reopen the app." }
     settings = !paired
     #if DEBUG
       if ProcessInfo.processInfo.arguments.contains("-demo") {
@@ -49,17 +64,77 @@ final class Client: ObservableObject {
     clear = task
     DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
   }
-  func changePair(_ p: Pairing?) {
-    do { try Vault.save(p) } catch {
+  #if DEBUG
+    private var testingSwitcher: Bool {
+      ProcessInfo.processInfo.arguments.contains("-test-switcher")
+    }
+  #endif
+
+  private func save(_ updated: PairedMacs) -> Bool {
+    guard loaded else {
+      display("Cannot read saved Macs. Unlock the iPad and reopen the app.")
+      return false
+    }
+    if updated == macs { return true }
+    do {
+      #if DEBUG
+        if testingSwitcher {
+          macs = updated
+          return true
+        }
+      #endif
+      let data = updated.entries.isEmpty ? nil : try JSONEncoder().encode(updated)
+      try Vault.saveData(data, account: account)
+      macs = updated
+      return true
+    } catch {
       display("Could not update Keychain.")
+      return false
+    }
+  }
+
+  func addMac(_ pairing: Pairing) {
+    var updated = macs
+    updated.add(pairing)
+    activate(updated)
+  }
+  func selectMac(_ id: UUID) {
+    var updated = macs
+    updated.select(id)
+    guard updated.selectedID == id else { return }
+    activate(updated)
+  }
+  private func activate(_ updated: PairedMacs) {
+    guard !busy else {
+      display("Wait for the current command to finish.")
       return
     }
-    disconnect()
-    demo = false
-    credential = p
-    paired = p != nil
-    settings = p == nil
+    let switching = demo || updated.selected?.pairing != macs.selected?.pairing
+    guard save(updated) else { return }
+    settings = false
+    if switching {
+      demo = false
+      disconnect()
+      clear?.cancel()
+      toast = ""
+    }
     connect()
+  }
+  func forgetMac(_ id: UUID) {
+    guard !busy else {
+      display("Wait for the current command to finish.")
+      return
+    }
+    let current = macs.selectedID == id
+    var updated = macs
+    updated.forget(id)
+    guard save(updated) else { return }
+    if current && !demo { disconnect() }
+  }
+  func renameMac(_ id: UUID, to name: String) {
+    var updated = macs
+    updated.rename(id, to: name)
+    _ = save(updated)
   }
   func foreground(_ value: Bool) {
     active = value
@@ -93,7 +168,10 @@ final class Client: ObservableObject {
     }
   }
   private func connect() {
-    guard active, !demo, link == nil, let credential else { return }
+    guard active, !demo, link == nil, let credential = macs.selected?.pairing else { return }
+    #if DEBUG
+      if testingSwitcher { return }
+    #endif
     let peer = Link(NWConnection(to: credential.endpoint, using: credential.parameters))
     link = peer
     peer.ready = { [weak self] in
@@ -102,9 +180,14 @@ final class Client: ObservableObject {
         self?.announce()
       }
     }
-    peer.received = { [weak self] packet in
-      guard let self else { return }
+    peer.received = { [weak self, weak peer] packet in
+      guard let self, let peer, self.link === peer else { return }
       if let snap = packet.state {
+        if self.macs.selected?.host != String(snap.host.prefix(128)) {
+          var updated = self.macs
+          updated.learnHost(snap.host)
+          _ = self.save(updated)
+        }
         self.online = true
         self.state = snap
       }
@@ -243,6 +326,21 @@ extension Snapshot {
           id: date, claude: [67, 42, 76, 52, 84, 59, 90][i] * 20000,
           codex: [40, 63, 39, 76, 60, 28, 47][i] * 20000))
     }
+    let remote = Usage(
+      claude: Limits(short: 65, week: 51, shortReset: Date() + 8100, weekReset: Date() + 281000),
+      codex: Limits(short: 81, week: 60, shortReset: Date() + 6600, weekReset: Date() + 350000),
+      days: days.map { Day(id: $0.id, claude: ($0.claude ?? 0) / 2, codex: ($0.codex ?? 0) / 2) },
+      claudeToday: TokenCounts(input: 300000, output: 50000, cached: 550000, total: 900000),
+      codexToday: TokenCounts(input: 430000, output: 40000, cached: 350000, total: 470000),
+      updated: Date())
+    var combined = remote
+    combined.days = days.map {
+      Day(id: $0.id, claude: ($0.claude ?? 0) * 3 / 2, codex: ($0.codex ?? 0) * 3 / 2)
+    }
+    combined.claudeToday = TokenCounts(
+      input: 960000, output: 145000, cached: 1_595_000, total: 2_700_000)
+    combined.codexToday = TokenCounts(
+      input: 1_303_000, output: 107000, cached: 970000, total: 1_410_000)
     return Snapshot(
       activeTab: TabTarget(id: "demo", space: "orbit-web", name: "Editor"), host: "Demo",
       sessions: sessions, current: "t4", herdr: true,
@@ -253,6 +351,7 @@ extension Snapshot {
         claudeToday: TokenCounts(input: 660000, output: 95000, cached: 1_045_000, total: 1_800_000),
         codexToday: TokenCounts(input: 873000, output: 67000, cached: 620000, total: 940000),
         updated: Date()),
+      sharedUsage: SharedUsage(remote: remote, combined: combined, online: ["studio.local"]),
       local: LocalAI(
         state: "Online", speed: 54, memory: 19, waiting: 0, tokens: 702000,
         models: ["Qwen Coder", "DeepSeek Coder"]))

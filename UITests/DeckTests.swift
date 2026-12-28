@@ -6,6 +6,31 @@ final class DeckTests: XCTestCase {
     let b = app.coordinate(withNormalizedOffset: CGVector(dx: 0.20, dy: 0.53))
     (back ? b : a).press(forDuration: 0.05, thenDragTo: back ? a : b)
   }
+  @MainActor func testSwitchSavedMacs() {
+    continueAfterFailure = false
+    let app = XCUIApplication()
+    app.launchArguments = ["-test-switcher"]
+    app.launch()
+    let header = app.buttons["mac-switcher"]
+    XCTAssertTrue(header.waitForExistence(timeout: 8))
+    XCTAssertTrue(header.label.contains("Studio"), header.label)
+    header.tap()
+    XCTAssertTrue(app.buttons["Add Mac"].waitForExistence(timeout: 4))
+    app.buttons["select-Office"].tap()
+    XCTAssertTrue(header.waitForExistence(timeout: 4))
+    XCTAssertTrue(header.label.contains("Office"), header.label)
+    header.tap()
+    XCTAssertTrue(app.buttons["select-Studio"].waitForExistence(timeout: 4))
+    app.buttons["Manage Office"].tap()
+    app.buttons["Forget Mac"].firstMatch.tap()
+    let alert = app.alerts["Forget this Mac?"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 4))
+    alert.buttons["Forget Mac"].tap()
+    XCTAssertFalse(app.buttons["select-Office"].exists)
+    app.buttons["select-Studio"].tap()
+    XCTAssertTrue(header.waitForExistence(timeout: 4))
+    XCTAssertTrue(header.label.contains("Studio"), header.label)
+  }
   @MainActor func testFivePageNavigationAndWorkspaceControls() {
     continueAfterFailure = false
     let app = XCUIApplication()
@@ -58,6 +83,17 @@ final class DeckTests: XCTestCase {
       swipe(app)
       XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 4), name)
       if name == "Monitor" {
+        let picker = app.segmentedControls.firstMatch
+        for (mode, input) in [("Remote", "300K"), ("Combined", "960K"), ("Local", "660K")] {
+          picker.buttons[mode].tap()
+          XCTAssertTrue(app.staticTexts[input].waitForExistence(timeout: 3))
+        }
+        picker.buttons["Combined"].tap()
+        app.buttons["Usage details"].tap()
+        XCTAssertTrue(
+          app.navigationBars["Combined · Daily token estimates"].waitForExistence(timeout: 4))
+        app.buttons["Done"].firstMatch.tap()
+        picker.buttons["Local"].tap()
         let chart = app.staticTexts["Daily tokens"]
         let table = app.staticTexts["Today’s usage"]
         XCTAssertLessThan(chart.frame.maxX, table.frame.minX)

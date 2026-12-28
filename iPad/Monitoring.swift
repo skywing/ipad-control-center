@@ -3,7 +3,34 @@ import SwiftUI
 
 struct Monitor: View {
   @EnvironmentObject var c: Client
-  var usage: Usage { c.state.usage }
+  @AppStorage("monitorSource") private var source = UsageSource.local
+  var usage: Usage { c.state.usage(for: source) }
+  private var sources: SharedUsage? { c.state.sharedUsage }
+  private var sourceLabel: String {
+    if source == .local { return c.state.host }
+    guard let sources else { return "Set up Usage sharing in Mac Companion" }
+    if sources.refreshing { return "Checking remote Macs…" }
+    let names = sources.online.joined(separator: ", ")
+    if !sources.offline.isEmpty {
+      let prefix =
+        sources.online.isEmpty ? (source == .remote ? "" : "Local only · ") : "Partial · "
+      return prefix + "Offline: " + sources.offline.joined(separator: ", ")
+    }
+    return source == .combined ? c.state.host + " + " + names : names
+  }
+  private var sourceBar: some View {
+    HStack(spacing: 16) {
+      Picker("Usage source", selection: $source) {
+        ForEach(UsageSource.allCases, id: \.self) { item in Text(item.rawValue).tag(item) }
+      }.pickerStyle(.segmented).frame(width: 405)
+      Spacer()
+      Label(sourceLabel, systemImage: source == .local ? "desktopcomputer" : "network")
+        .font(.subheadline).lineLimit(1).truncationMode(.middle)
+        .foregroundColor(
+          source != .local && (sources == nil || sources?.offline.isEmpty == false) ? .gold : .muted
+        )
+    }
+  }
   func meter(_ t: String, _ v: Double?, _ reset: Date?, _ col: Color) -> some View {
     VStack(spacing: 10) {
       HStack {
@@ -21,14 +48,15 @@ struct Monitor: View {
     }
   }
   func limits(_ t: String, _ icon: String, _ v: Limits, _ col: Color) -> some View {
-    VStack(alignment: .leading, spacing: 22) {
+    VStack(alignment: .leading, spacing: 15) {
       Label(t, systemImage: icon).font(.title2.bold()).foregroundColor(col)
       meter("5 hours", v.short, v.shortReset, col)
       meter("7 days", v.week, v.weekReset, col)
-    }.padding(24).surface(Color(hex: t == "Claude" ? 0x392e23 : 0x1d3044))
+    }.padding(18).surface(Color(hex: t == "Claude" ? 0x392e23 : 0x1d3044))
   }
   var body: some View {
-    VStack(spacing: 20) {
+    VStack(spacing: 14) {
+      sourceBar
       HStack(spacing: 16) {
         limits("Claude", "sparkles", usage.claude, .peach)
         limits("Codex", "terminal", usage.codex, .sky)
@@ -78,8 +106,12 @@ struct Monitor: View {
         }
         .chartLegend(.hidden)
       } else {
-        Text(usage.updated == nil ? "Reading usage…" : "No usage in the last three days.")
-          .foregroundColor(.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text(
+          source == .remote && sources?.remote == nil
+            ? (sources?.refreshing == true ? "Connecting…" : "No remote reading")
+            : (usage.updated == nil ? "Reading usage…" : "No usage in the last three days.")
+        )
+        .foregroundColor(.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }
   }
@@ -127,12 +159,23 @@ struct Refresh: View {
   }
 }
 struct UsageDetails: View {
+  @AppStorage("monitorSource") private var source = UsageSource.local
   @EnvironmentObject var c: Client
   @Environment(\.dismiss) var dismiss
   var body: some View {
     NavigationStack {
       List {
-        ForEach(c.state.usage.days.reversed()) { d in
+        if source != .local {
+          if let shared = c.state.sharedUsage {
+            if shared.refreshing { Text("Checking remote Macs…") }
+            if !shared.offline.isEmpty {
+              Text("Offline: " + shared.offline.joined(separator: ", ")).foregroundColor(.gold)
+            }
+          } else {
+            Text("Set up Usage sharing in Mac Companion.")
+          }
+        }
+        ForEach(c.state.usage(for: source).days.reversed()) { d in
           HStack {
             Text(d.id, format: .dateTime.month().day())
             Spacer()
@@ -142,9 +185,11 @@ struct UsageDetails: View {
           }
         }
         Text(
-          "Estimates from local session logs, including cached tokens. Limits reflect recorded usage events, not live billing. A dash means no reading. Claude limits require the optional status line."
+          "Estimates from selected session logs, including cached tokens. Limits reflect recorded usage events, not live billing. A dash means no reading. Claude limits require the optional status line."
         ).foregroundColor(.muted)
-      }.navigationTitle("Daily token estimates").toolbar { Button("Done") { dismiss() } }
+      }.navigationTitle(source.rawValue + " · Daily token estimates").toolbar {
+        Button("Done") { dismiss() }
+      }
     }
   }
 }

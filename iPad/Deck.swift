@@ -188,7 +188,7 @@ struct Deck: View {
           Text(c.status).lineLimit(1)
           Image(systemName: c.available ? "wifi" : "wifi.slash").foregroundColor(.muted)
         }.font(.headline).frame(height: 52).contentShape(Rectangle())
-      }.buttonStyle(.plain)
+      }.buttonStyle(.plain).accessibilityIdentifier("mac-switcher")
       Divider().frame(height: 24)
       TimelineView(.periodic(from: .now, by: 15)) { _ in
         Text(Date(), style: .time).font(.title3.weight(.semibold)).monospacedDigit()

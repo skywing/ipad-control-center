@@ -12,6 +12,8 @@ struct Limits: Codable {
   var week: Double?
   var shortReset: Date?
   var weekReset: Date?
+  var shortRecorded: Date?
+  var weekRecorded: Date?
 }
 struct TokenCounts: Codable, Equatable {
   var input = 0
@@ -58,6 +60,7 @@ struct Snapshot: Codable {
   var current: String?
   var herdr = false
   var usage = Usage()
+  var sharedUsage: SharedUsage?
   var local = LocalAI()
   var focused: Session? { sessions.first { $0.id == current } }
   var agents: [Session] { sessions.filter(\.agent) }

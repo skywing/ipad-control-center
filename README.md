@@ -49,6 +49,14 @@ Tap **Switch workspace** to pick a terminal across Herdr workspaces and tabs. **
 
 Tap the connection status to change **Stay awake while charging** or manage pairing. Keep Companion running on the Mac. To start it automatically, install a consistently signed build in Applications and enable **Launch at login** in the menu bar panel.
 
+### Switch between Macs
+
+Your existing pairing carries over automatically. To add another Mac, open **Pair iPad** in its Companion menu. Tap the connection status on any iPad page, choose **Add Mac** and scan the QR code. The iPad saves the pairing in Keychain and connects to that Mac. Scanning the same code again selects the saved entry.
+
+Tap the connection status and choose a computer under **Saved Macs** to switch. The iPad remembers your selection across launches. If the selected Mac goes offline, controls stay disabled until it reconnects or you choose another Mac. Use **… → Rename** to give a Mac a nickname on this iPad.
+
+Switching changes the Mac that receives commands and supplies Monitor data. **Local** means the selected Mac. **Remote** and **Combined** use that Mac’s [usage sharing settings](#encrypted-remote-usage). Adding a control pairing does not enable usage sharing.
+
 ### USB installation
 
 The company installer has been tested with a **9.7-inch iPad Pro running iPadOS 16.7.16**, Xcode 26.6 command-line tools and macOS 27.3.1. It selects Xcode for its own process only. If an older iPad is missing as a run destination, compare device support and deployment targets in [Apple’s Xcode compatibility table](https://developer.apple.com/xcode/system-requirements).
@@ -89,13 +97,29 @@ xcrun simctl runtime match list
 
 ### Claude Code and Codex
 
-Monitor reads local session logs from `~/.claude/projects` and `~/.codex/sessions` on the Mac. It refreshes about once a minute while visible. Tap **Refresh** for a new reading. The iPad receives aggregate estimates. Missing or duplicate records can affect the totals.
+Each Companion reads its own session logs from `~/.claude/projects` and `~/.codex/sessions`. Monitor refreshes about once a minute while visible. Tap **Refresh** for a new reading. The iPad receives aggregate estimates. Missing or duplicate records can affect the totals.
 
 - **Claude** reports cache reads and writes separately from input. **Cached** combines both.
 - **Codex** includes cached tokens in input and reasoning tokens in output. Adding the cached row to the total would double-count those tokens.
 - **5 hours** and **7 days** show the remaining allowance and reset time from recorded usage events. A dash means the reading is unavailable or expired.
 
 If Claude totals appear but its allowance bars are empty, configure Claude Code’s status line to run [Tools/claude-status.sh](Tools/claude-status.sh) by absolute path. The script reads JSON from standard input and stores only percentages and reset times in `~/.config/ipad-control-center/claude.json`. If you already use the Herdr Deck status line, you can keep it. Companion reads missing or expired windows from `~/.config/herdr-deck/claude.json` when available.
+
+### Encrypted remote usage
+
+Run the updated Companion on both Macs. Keep the iPad paired with the Mac you want to control. Sharing is off by default.
+
+1. On the **remote Mac**, open **Companion → Usage sharing…**. Under **Share this Mac’s usage**, enter a name for the receiving Mac, choose **Create code**, wait for **Listening**, then choose **Copy code**.
+2. Transfer the code privately, for example via Universal Clipboard. On the **iPad-paired Mac**, open **Companion → Usage sharing… → Read usage from another Mac**. Paste the code and choose **Test & connect**. If the remote name does not resolve, paste the code again and enter the remote Mac’s LAN IPv4 address under **Host override**.
+3. On **Monitor**, choose **Local** for the paired Mac, **Remote** for all reachable remote Macs, or **Combined** for both. The choice applies to allowances, the chart, today’s breakdown and seven-day details. Offline Macs are listed and excluded from totals.
+
+For each provider and day, matching log filenames count once using the larger total. Renamed copies can count twice. Each Mac uses its own local day, so use the same time zone for consistent comparisons. Allowances show the freshest unexpired reading per window and assume the same provider accounts across Macs. Percentages are never added.
+
+Each code contains a private 256-bit TLS pre-shared key. Companion marks copied codes as sensitive and temporary and clears the unchanged clipboard after 90 seconds while running. Clipboard managers can ignore these markers. The code remains valid until revoked.
+
+Companion stores the pairing in Keychain. Anyone with the code can read seven days of token counts grouped by hashed log filename, allowance readings and timestamps. The connection cannot issue commands or retrieve prompts, raw logs, credentials or another Mac’s reports. Keep the Macs on a trusted network and allow Companion through the firewall on the displayed TCP port (14335–14342). No oMLX configuration is needed.
+
+Use **Remove** to stop reading a source. Use **Revoke** on the remote Mac to invalidate a code. Revoking all codes stops sharing.
 
 ### oMLX
 
@@ -107,7 +131,7 @@ A failed test leaves the current server selected. On success, Companion saves th
 
 Keep the pairing QR code private. Anyone with it can issue commands on the Mac. The apps use Bonjour for discovery, TLS with a shared key for communication and Keychain for stored pairing data. Companion accepts one active iPad connection at a time.
 
-- **Forget Mac** removes the pairing from the iPad.
+- **… → Forget Mac** removes only that pairing from the iPad after confirmation. If you forget the active Mac, choose another one explicitly.
 - **Reset pairing** in Companion disconnects the iPad, invalidates the old code and prevents queued commands from the previous connection from starting. Scan the new code to reconnect.
 - Keep signing files, local settings, credentials and pairing screenshots out of Git. See [.gitignore](.gitignore) for the excluded file patterns.
 

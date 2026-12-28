@@ -16,8 +16,7 @@ final class Server: ObservableObject {
   private var page = Page.control
   private var state = Snapshot()
   private let commands = DispatchQueue(label: "icc.commands")
-  private let metrics = DispatchQueue(label: "icc.usage", qos: .utility)
-  private let reader = UsageReader()
+  let sharing = UsageSharing()
   private let actions = Actions()
   private var reading = false, scanning = false, polling = false, busy = false
   private var nextScan = Date.distantPast, nextLocal = Date.distantPast
@@ -38,6 +37,13 @@ final class Server: ObservableObject {
         customServer = try JSONDecoder().decode(OMLXEndpoint.self, from: data)
       }
     } catch { last = "Could not read the custom oMLX server. Using this Mac." }
+    sharing.changed = { [weak self] in
+      guard let self else { return }
+      self.state.sharedUsage = nil
+      self.scanning = false
+      self.nextScan = .distantPast
+      self.tick()
+    }
     timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.tick()
     }
   }
@@ -162,14 +168,17 @@ final class Server: ObservableObject {
     }
     if page == .monitor, !scanning, nextScan < Date() {
       scanning = true
-      metrics.async { [self] in
-        let stats = reader.read()
-        DispatchQueue.main.async { [self] in
-          state.usage = stats
-          scanning = false
-          nextScan = Date().addingTimeInterval(60)
-          self.active?.send(Packet(state: state))
+      sharing.refresh { [weak self] usage, shared, finished in
+        guard let self else { return }
+        self.state.usage = usage
+        if finished || self.state.sharedUsage == nil {
+          self.state.sharedUsage = shared
         }
+        if finished {
+          self.scanning = false
+          self.nextScan = Date().addingTimeInterval(60)
+        }
+        self.active?.send(Packet(state: self.state))
       }
     }
     if page == .local, !polling, nextLocal < Date() {
@@ -214,10 +223,14 @@ final class Server: ObservableObject {
     ) {
       CompanionPanel(server: server)
     }.menuBarExtraStyle(.window)
+    Window("Usage sharing", id: "usage-sharing") {
+      UsageSettings(sharing: server.sharing)
+    }.defaultSize(width: 560, height: 510)
   }
 }
 struct CompanionPanel: View {
   @ObservedObject var server: Server
+  @Environment(\.openWindow) private var openWindow
   @State private var reveal = false
   @State private var confirm = false
   @State private var login = SMAppService.mainApp.status == .enabled
@@ -240,6 +253,10 @@ struct CompanionPanel: View {
         }
       }
       Divider()
+      Button("Usage sharing…") {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "usage-sharing")
+      }
       OMLXSettings(server: server)
       Text(server.last).font(.callout).foregroundStyle(.secondary)
       Toggle("Launch at login", isOn: $login).onChange(of: login) { value in

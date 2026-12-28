@@ -5,7 +5,6 @@ final class UsageReader {
   private struct FileTotals {
     var modified: Date
     var counts: [Date: TokenCounts] = [:]
-    var latest = Date.distantPast
     var limits = Limits()
   }
   private var cache: [URL: FileTotals] = [:]
@@ -67,11 +66,11 @@ final class UsageReader {
             if let cumulative, !seen.insert(String(cumulative)).inserted { return }
             file.counts[day, default: TokenCounts()] += .codex(last)
           }
-          if let rates = event["rate_limits"] as? Object, date > file.latest,
-            rates["primary"] is Object
-          {
-            file.latest = date
-            file.limits = codexLimits(rates)
+          if let rates = event["rate_limits"] as? Object {
+            var limits = codexLimits(rates)
+            limits.shortRecorded = date
+            limits.weekRecorded = date
+            file.limits.merge(limits, now: date)
           }
         }
       }
@@ -79,16 +78,11 @@ final class UsageReader {
     cache[url] = file
     return file
   }
-  func read() -> Usage {
-    let today = calendar.startOfDay(for: Date())
-    var result = Usage(
-      days: (-6...0).compactMap {
-        calendar.date(byAdding: .day, value: $0, to: today).map { Day(id: $0) }
-      })
-    var claudeToday = TokenCounts()
-    var codexToday = TokenCounts()
-    var latest = Date.distantPast
-    let cutoff = result.days[0].id
+  func read() -> UsageReport {
+    let now = Date()
+    let today = calendar.startOfDay(for: now)
+    let cutoff = calendar.date(byAdding: .day, value: -6, to: today)!
+    var result = UsageReport()
     cache = cache.filter { $0.value.modified >= cutoff }
     for claude in [true, false] {
       let path = home + (claude ? "/.claude/projects" : "/.codex/sessions")
@@ -107,27 +101,17 @@ final class UsageReader {
           let modified = attrs.contentModificationDate, modified >= cutoff
         else { continue }
         let f = scan(url, modified: modified, claude: claude)
-        if f.latest > latest {
-          latest = f.latest
-          result.codex = f.limits
-        }
-        for i in result.days.indices {
-          guard let n = f.counts[result.days[i].id] else { continue }
-          if claude {
-            result.days[i].claude = (result.days[i].claude ?? 0) + n.total
-            if result.days[i].id == today { claudeToday += n }
-          } else {
-            result.days[i].codex = (result.days[i].codex ?? 0) + n.total
-            if result.days[i].id == today { codexToday += n }
-          }
+        result.codex.merge(f.limits, now: now)
+        let fingerprint = UsageBucket.fingerprint(url.lastPathComponent)
+        for (day, counts) in f.counts where day >= cutoff && day <= today {
+          result.buckets.append(
+            UsageBucket(
+              fingerprint: fingerprint, day: UsageReport.dayKey(day),
+              claude: claude, counts: counts))
         }
       }
     }
-    if result.days.last?.claude != nil { result.claudeToday = claudeToday }
-    if result.days.last?.codex != nil { result.codexToday = codexToday }
     result.claude = Limits.claude(in: URL(fileURLWithPath: home + "/.config"))
-    if (result.codex.shortReset ?? .distantPast) < Date() { result.codex.short = nil }
-    if (result.codex.weekReset ?? .distantPast) < Date() { result.codex.week = nil }
     result.updated = Date()
     return result
   }

@@ -24,9 +24,18 @@
         else { return nil }
         return window
       }
+      func modified(_ path: String) -> Date? {
+        let attributes = try? FileManager.default.attributesOfItem(
+          atPath: config.appendingPathComponent(path).path)
+        return attributes?[.modificationDate] as? Date
+      }
       let own = read("ipad-control-center/claude.json")
       var short = valid(own["five_hour"])
       var week = valid(own["seven_day"])
+      let shortDate = modified(
+        short == nil ? "herdr-deck/claude.json" : "ipad-control-center/claude.json")
+      let weekDate = modified(
+        week == nil ? "herdr-deck/claude.json" : "ipad-control-center/claude.json")
       if short == nil || week == nil {
         // Optional compatibility with an already configured Claude Code status line.
         let existing = read("herdr-deck/claude.json")
@@ -35,7 +44,8 @@
       }
       return Limits(
         short: short.map { 100 - $0.used }, week: week.map { 100 - $0.used },
-        shortReset: short?.reset, weekReset: week?.reset)
+        shortReset: short?.reset, weekReset: week?.reset,
+        shortRecorded: short == nil ? nil : shortDate, weekRecorded: week == nil ? nil : weekDate)
     }
   }
 #endif
