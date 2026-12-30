@@ -214,7 +214,13 @@ struct LocalPanel: View {
             .lineLimit(1).truncationMode(.middle).foregroundColor(.muted)
         }
         Spacer()
-        Text(local.state).foregroundColor(local.state == "Online" ? .lime : .gold)
+        VStack(alignment: .trailing, spacing: 6) {
+          Text(local.state).foregroundColor(local.state == "Online" ? .lime : .gold)
+          if let transport = local.transport {
+            Label(transport, systemImage: transport == "HTTP" ? "lock.open" : "lock.fill")
+              .font(.subheadline).foregroundColor(transport == "HTTP" ? .gold : .aqua)
+          }
+        }
       }.padding(23).surface(Color(hex: 0x263833))
       HStack(spacing: 16) {
         metric("Generation", "bolt", local.speed.map { String(format: "%.1f tok/s", $0) }, .sky)

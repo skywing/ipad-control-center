@@ -49,3 +49,12 @@ pairing.json
 .omlx/
 .claude/
 .codex/
+
+# Private TLS infrastructure and local CA exports
+*.crt
+*.der
+*.ca-bundle
+*.p7b
+*.p7c
+certificates/
+.local-certs/

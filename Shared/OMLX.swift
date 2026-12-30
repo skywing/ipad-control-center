@@ -1,19 +1,23 @@
 #if os(macOS)
   import Foundation
-
-  private final class NoRedirect: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-      _ session: URLSession, task: URLSessionTask,
-      willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-      completionHandler: @escaping (URLRequest?) -> Void
-    ) { completionHandler(nil) }
-  }
+  import SystemConfiguration
 
   struct OMLXEndpoint: Codable, Equatable {
     let base: URL
     private let key: String
+    let rootDER: Data?
+    var isHTTPS: Bool { base.scheme?.lowercased() == "https" }
+    var hasKey: Bool { !key.isEmpty }
+    static let tlsPort = 18443
+    static var localHost: String? {
+      guard let name = SCDynamicStoreCopyLocalHostName(nil) else { return nil }
+      return (name as String) + ".local"
+    }
+    static var suggestedAddress: String {
+      "https://\(localHost ?? "server.local"):\(tlsPort)"
+    }
 
-    init(address: String, key: String, allowHTTP: Bool = false) throws {
+    init(address: String, key: String, allowHTTP: Bool = false, root: OMLXRoot? = nil) throws {
       let input = address.trimmingCharacters(in: .whitespacesAndNewlines)
       guard !input.contains(where: { $0.isWhitespace || $0 == "\\" }),
         let parts = URLComponents(string: input),
@@ -36,6 +40,10 @@
       {
         throw Problem("Use HTTPS or confirm the unencrypted connection.")
       }
+      guard root == nil || scheme == "https" else {
+        throw Problem("A custom root CA requires HTTPS.")
+      }
+      rootDER = root?.der
       self.base = url
       self.key = token
     }
@@ -46,11 +54,27 @@
     ) throws -> Self {
       guard let data = try? Data(contentsOf: settings),
         let json = try? JSONSerialization.jsonObject(with: data) as? Object,
-        let port = (json["server"] as? Object)?["port"] as? Int, (1...65535).contains(port)
+        let server = json["server"] as? Object
       else { throw Problem("Check local oMLX settings.") }
-      return try Self(
-        address: "http://127.0.0.1:\(port)",
-        key: (json["auth"] as? Object)?["api_key"] as? String ?? "")
+      let key = (json["auth"] as? Object)?["api_key"] as? String ?? ""
+      if let settings = json["tls"] {
+        guard let tls = settings as? Object, let enabled = tls["enabled"] as? Bool else {
+          throw Problem("Check local oMLX TLS settings.")
+        }
+        if enabled {
+          guard let host = localHost, let port = (tls["port"] ?? tlsPort) as? Int,
+            (1...65535).contains(port)
+          else { throw Problem("Check the local TLS host and port.") }
+          return try Self(address: "https://\(host):\(port)", key: key)
+        }
+      }
+      guard let port = server["port"] as? Int, (1...65535).contains(port)
+      else { throw Problem("Check local oMLX settings.") }
+      return try Self(address: "http://127.0.0.1:\(port)", key: key)
+    }
+
+    func changingRoot(_ root: OMLXRoot?) throws -> Self {
+      try Self(address: base.absoluteString, key: key, root: root)
     }
 
     var dashboard: URL { base.appendingPathComponent("admin") }
@@ -77,7 +101,9 @@
       config.connectionProxyDictionary = [:]
       config.urlCredentialStorage = nil
       config.httpShouldSetCookies = false
-      let client = URLSession(configuration: config, delegate: NoRedirect(), delegateQueue: nil)
+      let client = URLSession(
+        configuration: config, delegate: try OMLXSessionDelegate(endpoint: self), delegateQueue: nil
+      )
       defer { client.invalidateAndCancel() }
       func get(_ resource: Resource) async throws -> Object {
         let (data, response) = try await client.data(for: request(resource))
@@ -99,7 +125,9 @@
       }
       let daily = try? await get(.today)
       return LocalAI(
-        state: "Online", serverName: serverName, speed: stats["avg_generation_tps"] as? Double,
+        state: "Online", serverName: serverName,
+        transport: isHTTPS ? (rootDER == nil ? "HTTPS" : "HTTPS · Custom CA") : "HTTP",
+        speed: stats["avg_generation_tps"] as? Double,
         memory: (live["model_memory_used"] as? Double).map { $0 / 1_073_741_824 },
         waiting: live["total_waiting_requests"] as? Int,
         tokens: (daily?["totals"] as? Object)?["total_tokens"] as? Int,

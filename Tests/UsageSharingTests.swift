@@ -169,7 +169,7 @@ extension UsageSharingTests {
       guard status == "Listening", let port = server?.port else { return }
       peer.port = port.rawValue
       let candidate = UsagePeer(host: peer.host, port: peer.port, label: "replacement")
-      XCTAssertTrue(candidate.matchesSource(peer))
+      XCTAssertFalse(candidate.matchesSource(peer))
       var moved = peer
       moved.host = "new.local"
       XCTAssertTrue(moved.matchesSource(peer))
@@ -184,5 +184,139 @@ extension UsageSharingTests {
     }
     wait(for: [done], timeout: 5)
     server.stop()
+  }
+}
+
+extension UsageSharingTests {
+  func testSharedListener() throws {
+    let grants = (0..<2).map { UsagePeer(host: "127.0.0.1", port: 0, label: String($0)) }
+    let server = try UsagePublisher(grants: grants, loopback: true)
+    let done = expectation(description: "two grants and mismatched credentials")
+    done.expectedFulfillmentCount = 3
+    var clients: [UsageFetch] = []
+    var reads = 0
+    server.status = { [weak server] state in
+      guard state == "Listening", let port = server?.port else { return }
+      var wrong = grants[0]
+      wrong.secret = grants[1].secret
+      for var peer in grants + [wrong] {
+        peer.port = port.rawValue
+        let fetch = UsageFetch(peer: peer)
+        clients.append(fetch)
+        fetch.start(timeout: 5) { report in
+          XCTAssertEqual(
+            report != nil, grants.contains(where: { $0.secret == peer.secret && $0.id == peer.id }),
+            peer.label)
+          done.fulfill()
+        }
+      }
+    }
+    server.start { reply in
+      reads += 1
+      reply(UsageReport())
+    }
+    wait(for: [done], timeout: 7)
+    XCTAssertEqual(reads, 2)
+    server.stop()
+    clients.forEach { $0.cancel() }
+  }
+}
+
+extension UsageSharingTests {
+  func testLegacyMigrationPreservesAllKeysAndPortOverrides() throws {
+    struct Legacy: Encodable { let grants, sources: [UsagePeer] }
+    let peers = (14335...14342).map {
+      UsagePeer(host: "studio.local", port: UInt16($0), label: String($0))
+    }
+    let data = try JSONEncoder().encode(Legacy(grants: peers, sources: peers))
+    var config = try JSONDecoder().decode(UsageConfiguration.self, from: data)
+    XCTAssertEqual(config.port, 14335)
+    XCTAssertEqual(config.grants.map(\.id), peers.map(\.id))
+    XCTAssertEqual(config.grants.map(\.secret), peers.map(\.secret))
+    XCTAssertTrue(config.grants.allSatisfy { $0.port == 14335 })
+    XCTAssertEqual(config.sources.map(\.secret), peers.map(\.secret))
+    XCTAssertEqual(config.sources.last?.legacyPort, 14342)
+    XCTAssertNil(config.sources.first?.legacyPort)
+    config.setPort(25350)
+    let saved = try JSONDecoder().decode(
+      UsageConfiguration.self, from: JSONEncoder().encode(config))
+    XCTAssertEqual(saved.port, 25350)
+    XCTAssertEqual(saved.sources, config.sources)
+    for (before, grant) in zip(peers, saved.grants) {
+      let invitation = try UsagePeer.parse(grant.code)
+      XCTAssertEqual(invitation.port, 25350)
+      XCTAssertEqual(invitation.id, before.id)
+      XCTAssertEqual(invitation.secret, before.secret)
+    }
+    XCTAssertFalse(saved.grants[0].matchesSource(saved.grants[1]))
+    XCTAssertThrowsError(try UsagePublisher(grants: []))
+  }
+
+  func testUsagePortValidation() throws {
+    for invalid in ["", "0", "65536", "-1", "443", "18443", "a"] {
+      XCTAssertThrowsError(try UsageConfiguration.parsePort(invalid))
+    }
+    XCTAssertEqual(try UsageConfiguration.parsePort(" 14335 "), 14335)
+    XCTAssertEqual(try UsageConfiguration.parsePort("65535"), 65535)
+    XCTAssertEqual(UsageConfiguration().port, 14335)
+  }
+}
+
+extension UsageSharingTests {
+  func testAllEightCredentialsOnSamePort() throws {
+    let grants = (0..<8).map { UsagePeer(host: "127.0.0.1", port: 0, label: String($0)) }
+    let server = try UsagePublisher(grants: grants, loopback: true)
+    let done = expectation(description: "All eight grants authenticated")
+    done.expectedFulfillmentCount = grants.count
+    var clients: [UsageFetch] = []
+    server.status = { [weak server] status in
+      guard status == "Listening", let port = server?.port else { return }
+      for var peer in grants {
+        peer.port = port.rawValue
+        let client = UsageFetch(peer: peer)
+        clients.append(client)
+        client.start { report in
+          XCTAssertNotNil(report, peer.label)
+          done.fulfill()
+        }
+      }
+    }
+    server.start { $0(UsageReport()) }
+    wait(for: [done], timeout: 18)
+    server.stop()
+    clients.forEach { $0.cancel() }
+  }
+}
+
+extension UsageSharingTests {
+  func testImportedLegacyCodeSurvivesReceiverRestartAndPublisherUpgrade() throws {
+    let old = UsagePeer(host: "studio.local", port: 14336, label: "studio.local")
+    let imported = try UsagePeer.parse(old.code)
+    let legacy = try JSONDecoder().decode(
+      UsageReport.self,
+      from: JSONEncoder().encode(UsageReport()))
+    var config = UsageConfiguration()
+    config.sources = [imported.verifiedSource(report: legacy, imported: true)]
+    let restored = try JSONDecoder().decode(
+      UsageConfiguration.self, from: JSONEncoder().encode(config))
+    let source = try XCTUnwrap(restored.sources.first)
+    XCTAssertEqual(source.port, 14335)
+    XCTAssertEqual(source.legacyPort, 14336)
+    XCTAssertEqual(source.id, old.id)
+    XCTAssertEqual(source.secret, old.secret)
+    let migrated = source.verifiedSource(report: UsageReport(sharedListener: true), imported: false)
+    XCTAssertEqual(migrated.port, 14335)
+    XCTAssertNil(migrated.legacyPort)
+    XCTAssertNil(migrated.upgradeCandidate)
+    XCTAssertEqual(migrated.secret, old.secret)
+  }
+
+  func testModernOrExplicitPortsAreNeverRemappedAfterSuccess() throws {
+    for port in [14335, 14336, 14342, 25400] {
+      let peer = UsagePeer(host: "server.local", port: UInt16(port), label: "server.local")
+      XCTAssertEqual(
+        peer.verifiedSource(report: UsageReport(sharedListener: true), imported: true), peer)
+      XCTAssertEqual(peer.verifiedSource(report: UsageReport(), imported: false), peer)
+    }
   }
 }

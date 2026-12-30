@@ -42,6 +42,8 @@ extension Snapshot {
   }
 
   struct UsageReport: Codable {
+    // Absent from reports sent by v1.1 publishers with one port per grant.
+    var sharedListener: Bool?
     var buckets: [UsageBucket] = []
     var claude = Limits()
     var codex = Limits()

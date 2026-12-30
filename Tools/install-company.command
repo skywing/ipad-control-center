@@ -27,6 +27,7 @@ xcodebuild -quiet -project ControlCenter.xcodeproj -scheme ControlCenter \
   -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="$team" build
 app=.build/Xcode26Company/Build/Products/Release-iphoneos/ControlCenter.app
 codesign --verify --strict "$app"
+/usr/bin/python3 Tools/verify-bundle.py "$app"
 bundle=$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")
 security cms -D -i "$app/embedded.mobileprovision" | /usr/bin/python3 -c '
 import datetime, plistlib, sys

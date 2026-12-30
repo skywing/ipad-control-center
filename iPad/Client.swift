@@ -353,7 +353,7 @@ extension Snapshot {
         updated: Date()),
       sharedUsage: SharedUsage(remote: remote, combined: combined, online: ["studio.local"]),
       local: LocalAI(
-        state: "Online", speed: 54, memory: 19, waiting: 0, tokens: 702000,
+        state: "Online", transport: "HTTPS · Custom CA", speed: 54, memory: 19, waiting: 0, tokens: 702000,
         models: ["Qwen Coder", "DeepSeek Coder"]))
   }
 }

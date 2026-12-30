@@ -223,9 +223,12 @@ final class Server: ObservableObject {
     ) {
       CompanionPanel(server: server)
     }.menuBarExtraStyle(.window)
+    Window("oMLX server", id: "omlx-server") {
+      OMLXSettings(server: server)
+    }.defaultSize(width: 580, height: 610)
     Window("Usage sharing", id: "usage-sharing") {
       UsageSettings(sharing: server.sharing)
-    }.defaultSize(width: 560, height: 510)
+    }.defaultSize(width: 590, height: 640)
   }
 }
 struct CompanionPanel: View {
@@ -257,7 +260,10 @@ struct CompanionPanel: View {
         NSApp.activate(ignoringOtherApps: true)
         openWindow(id: "usage-sharing")
       }
-      OMLXSettings(server: server)
+      Button("oMLX server…") {
+        NSApp.activate(ignoringOtherApps: true)
+        openWindow(id: "omlx-server")
+      }
       Text(server.last).font(.callout).foregroundStyle(.secondary)
       Toggle("Launch at login", isOn: $login).onChange(of: login) { value in
         do {

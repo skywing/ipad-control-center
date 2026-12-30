@@ -82,6 +82,9 @@ final class DeckTests: XCTestCase {
     for name in ["Monitor", "Local AI", "Agents", "Mac"] {
       swipe(app)
       XCTAssertTrue(app.staticTexts[name].waitForExistence(timeout: 4), name)
+      if name == "Local AI" {
+        XCTAssertTrue(app.staticTexts["HTTPS · Custom CA"].waitForExistence(timeout: 4))
+      }
       if name == "Monitor" {
         let picker = app.segmentedControls.firstMatch
         for (mode, input) in [("Remote", "300K"), ("Combined", "960K"), ("Local", "660K")] {

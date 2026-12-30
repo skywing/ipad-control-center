@@ -24,11 +24,18 @@ struct Pairing: Codable, Equatable {
   var parameters: NWParameters { Self.parameters(secret: secret, identityName: name) }
 
   static func parameters(secret: Data, identityName: String) -> NWParameters {
+    parameters(credentials: [(secret, identityName)])
+  }
+
+  static func parameters(credentials: [(Data, String)]) -> NWParameters {
     let tls = NWProtocolTLS.Options()
     let opts = tls.securityProtocolOptions
-    let key = secret.withUnsafeBytes { DispatchData(bytes: $0) }
-    let identity = Data(identityName.utf8).withUnsafeBytes { DispatchData(bytes: $0) }
-    sec_protocol_options_add_pre_shared_key(opts, key as __DispatchData, identity as __DispatchData)
+    for (secret, identityName) in credentials {
+      let key = secret.withUnsafeBytes { DispatchData(bytes: $0) }
+      let identity = Data(identityName.utf8).withUnsafeBytes { DispatchData(bytes: $0) }
+      sec_protocol_options_add_pre_shared_key(
+        opts, key as __DispatchData, identity as __DispatchData)
+    }
     sec_protocol_options_set_min_tls_protocol_version(opts, .TLSv12)
     sec_protocol_options_set_max_tls_protocol_version(opts, .TLSv12)
     sec_protocol_options_add_tls_ciphersuite(opts, SSLCipherSuite(TLS_PSK_WITH_AES_128_GCM_SHA256))

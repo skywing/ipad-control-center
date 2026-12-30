@@ -11,14 +11,32 @@
     var host: String
     var port: UInt16
     var label: String
+    var legacyPort: UInt16?
+    var identity: String { "usage-v1-" + id.uuidString }
     var parameters: NWParameters {
-      Pairing.parameters(secret: secret, identityName: "usage-v1-" + id.uuidString)
+      Pairing.parameters(secret: secret, identityName: identity)
     }
     var code: String { "ICU1|\(host)|\(port)|\(id.uuidString)|\(secret.base64EncodedString())" }
 
-    func matchesSource(_ other: Self) -> Bool {
-      id == other.id
-        || (host.caseInsensitiveCompare(other.host) == .orderedSame && port == other.port)
+    func matchesSource(_ other: Self) -> Bool { id == other.id }
+
+    // The invitation format predates configurable ports. Only migrate a
+    // legacy-range invitation after authenticating the publisher.
+    var upgradeCandidate: Self? {
+      guard (14336...14342).contains(port) else { return nil }
+      var updated = self
+      updated.legacyPort = port
+      updated.port = UsageConfiguration.defaultPort
+      return updated
+    }
+
+    func verifiedSource(report: UsageReport, imported: Bool) -> Self {
+      if imported, report.sharedListener != true, let upgraded = upgradeCandidate {
+        return upgraded
+      }
+      var verified = self
+      verified.legacyPort = nil
+      return verified
     }
 
     static func parse(_ input: String) throws -> Self {
@@ -35,6 +53,40 @@
     }
   }
 
+  struct UsageConfiguration: Codable {
+    static let defaultPort: UInt16 = 14335
+    var grants: [UsagePeer] = []
+    var sources: [UsagePeer] = []
+    private(set) var port = defaultPort
+
+    init() {}
+
+    static func parsePort(_ text: String) throws -> UInt16 {
+      guard let value = UInt16(text.trimmingCharacters(in: .whitespacesAndNewlines)),
+        value >= 1024, value != 18443
+      else { throw Problem("Use port 1024–65535. Port 18443 is reserved for oMLX.") }
+      return value
+    }
+
+    mutating func setPort(_ value: UInt16) {
+      port = value
+      for index in grants.indices { grants[index].port = value }
+    }
+
+    init(from decoder: Decoder) throws {
+      let fields = try decoder.container(keyedBy: CodingKeys.self)
+      grants = try fields.decode([UsagePeer].self, forKey: .grants)
+      sources = try fields.decode([UsagePeer].self, forKey: .sources)
+      let saved = try fields.decodeIfPresent(UInt16.self, forKey: .port)
+      if saved == nil {
+        // Old receivers may be upgraded before their publishers. Keep the
+        // old port as a fallback until a verified report arrives on 14335.
+        sources = sources.map { $0.upgradeCandidate ?? $0 }
+      }
+      setPort(try Self.parsePort(String(saved ?? Self.defaultPort)))
+    }
+  }
+
   // The publisher never reads a command or a Packet. Each authenticated
   // connection receives exactly one length-prefixed local report and closes.
   final class UsagePublisher {
@@ -46,8 +98,14 @@
     var status: (String) -> Void = { _ in }
     var port: NWEndpoint.Port? { listener.port }
 
-    init(peer: UsagePeer, loopback: Bool = false) throws {
-      let params = peer.parameters
+    convenience init(peer: UsagePeer, loopback: Bool = false) throws {
+      try self.init(grants: [peer], loopback: loopback)
+    }
+    init(grants: [UsagePeer], loopback: Bool = false) throws {
+      guard let peer = grants.first, grants.allSatisfy({ $0.port == peer.port }) else {
+        throw Problem("All usage grants must share a port.")
+      }
+      let params = Pairing.parameters(credentials: grants.map { ($0.secret, $0.identity) })
       if loopback { params.requiredInterfaceType = .loopback }
       listener = try NWListener(using: params, on: NWEndpoint.Port(rawValue: peer.port) ?? .any)
     }
@@ -62,7 +120,7 @@
         }
       }
       listener.newConnectionHandler = { [weak self] client in
-        guard let self, !self.stopped, self.clients.count < 4 else {
+        guard let self, !self.stopped, self.clients.count < 8 else {
           client.cancel()
           return
         }
@@ -80,7 +138,9 @@
               guard let self, let client, self.clients[id] != nil else { return }
               read { [weak self, weak client] report in
                 guard let self, let client, self.clients[id] != nil else { return }
-                guard report.valid(at: Date()), let data = try? JSONEncoder().encode(report),
+                var payload = report
+                payload.sharedListener = true
+                guard payload.valid(at: Date()), let data = try? JSONEncoder().encode(payload),
                   data.count <= Self.maximum
                 else {
                   self.close(id)

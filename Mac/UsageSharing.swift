@@ -5,17 +5,16 @@ import SystemConfiguration
 // Configuration and Network.framework callbacks live on the main queue.
 // Only the serial reader queue touches JSONL files or the reader's cache.
 final class UsageSharing: ObservableObject {
-  private struct Configuration: Codable {
-    var grants: [UsagePeer] = []
-    var sources: [UsagePeer] = []
-  }
   private let account = "usage-sharing-v1"
-  @Published private var config = Configuration()
+  @Published private var config = UsageConfiguration()
   @Published private(set) var status: [UUID: String] = [:]
   @Published private(set) var message = ""
   @Published private(set) var testing = false
   private var loaded = false
-  private var publishers: [UUID: UsagePublisher] = [:]
+  @Published private(set) var listenerStatus = "Off"
+  @Published private(set) var changingPort = false
+  private var publisher: UsagePublisher?
+  var port: UInt16 { config.port }
   private var pending: UsageFetch?
   private var fetches: [UUID: UsageFetch] = [:]
   private let queue = DispatchQueue(label: "icc.usage", qos: .utility)
@@ -33,14 +32,14 @@ final class UsageSharing: ObservableObject {
   init() {
     do {
       if let data = try Vault.readData(account: account) {
-        config = try JSONDecoder().decode(Configuration.self, from: data)
+        config = try JSONDecoder().decode(UsageConfiguration.self, from: data)
       }
       loaded = true
-      for grant in grants { publish(grant) }
+      restartPublisher()
     } catch { message = "Cannot load usage settings. Allow Keychain access and restart Companion." }
   }
 
-  private func save(_ new: Configuration) -> Bool {
+  private func save(_ new: UsageConfiguration) -> Bool {
     guard loaded else { return false }
     do {
       try Vault.saveData(try JSONEncoder().encode(new), account: account)
@@ -52,39 +51,90 @@ final class UsageSharing: ObservableObject {
     }
   }
 
-  func grantAccess(to label: String) {
+  @discardableResult
+  func grantAccess(to label: String) -> Bool {
     let name = label.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard loaded else { return }
+    guard loaded, !changingPort else { return false }
     guard !name.isEmpty, name.count <= 60, grants.count < 8 else {
       message = "Enter a name up to 60 characters. Up to eight Macs can be paired."
-      return
+      return false
     }
-    guard
-      let port = (UInt16(14335)...14342).first(where: { p in !grants.contains { $0.port == p } })
-    else { return }
-    let grant = UsagePeer(host: address, port: port, label: name)
     var new = config
-    new.grants.append(grant)
-    guard save(new) else { return }
-    publish(grant)
+    new.grants.append(UsagePeer(host: address, port: port, label: name))
+    guard save(new) else { return false }
+    restartPublisher()
     message = "Copy the code to \(name). Keep it private."
+    return true
   }
 
-  private func publish(_ grant: UsagePeer) {
+  func changePort(_ text: String) {
+    guard loaded, !changingPort else { return }
     do {
-      let publisher = try UsagePublisher(peer: grant)
-      publishers[grant.id] = publisher
-      publisher.status = { [weak self] value in self?.status[grant.id] = value }
-      publisher.start { [weak self] reply in self?.readLocal(allowCache: true, completion: reply) }
-    } catch { status[grant.id] = "Unable to start listener" }
+      let proposed = try UsageConfiguration.parsePort(text)
+      guard proposed != port else { return }
+      if grants.isEmpty {
+        var updated = config
+        updated.setPort(proposed)
+        if save(updated) { message = "Port saved. Sharing stays off until you create a code." }
+      } else {
+        changingPort = true
+        message = "Checking port \(proposed)…"
+        restartPublisher(proposed: proposed)
+      }
+    } catch { message = error.localizedDescription }
+  }
+
+  // Replace the TLS credential set as a unit. Closing the old listener also
+  // terminates in-flight requests before any revoked key can receive a report.
+  private func restartPublisher(proposed: UInt16? = nil) {
+    publisher?.stop()
+    publisher = nil
+    guard !grants.isEmpty else {
+      listenerStatus = "Off"
+      return
+    }
+    var next = config
+    if let proposed { next.setPort(proposed) }
+    listenerStatus = "Starting"
+    do {
+      let listener = try UsagePublisher(grants: next.grants)
+      publisher = listener
+      listener.status = { [weak self, weak listener] value in
+        guard let self, let listener, self.publisher === listener else { return }
+        self.listenerStatus = value
+        guard let proposed, self.changingPort else { return }
+        self.changingPort = false
+        guard value == "Listening" else {
+          self.restorePort()
+          return
+        }
+        // A source edit may have completed while the listener was binding.
+        var updated = self.config
+        updated.setPort(proposed)
+        guard self.save(updated) else {
+          self.restartPublisher()
+          return
+        }
+        self.message = "Port saved. Update the source port on receiving Macs."
+      }
+      listener.start { [weak self] reply in self?.readLocal(allowCache: true, completion: reply) }
+    } catch {
+      if changingPort { restorePort() } else { listenerStatus = "Unable to start listener" }
+    }
+  }
+
+  private func restorePort() {
+    changingPort = false
+    message = "Port unavailable. Keeping port \(port)."
+    restartPublisher()
   }
 
   func revoke(_ grant: UsagePeer) {
+    guard !changingPort else { return }
     var new = config
     new.grants.removeAll { $0.id == grant.id }
     guard save(new) else { return }
-    publishers.removeValue(forKey: grant.id)?.stop()
-    status[grant.id] = nil
+    restartPublisher()
     message = "Access revoked for \(grant.label)."
   }
 
@@ -96,6 +146,16 @@ final class UsageSharing: ObservableObject {
       return
     }
     message = "Copied for 90 seconds. This private key stays valid until you revoke it."
+  }
+
+  func changeSourcePort(_ source: UsagePeer, to text: String) {
+    guard sources.contains(where: { $0.id == source.id }) else { return }
+    do {
+      var updated = source
+      updated.port = try UsageConfiguration.parsePort(text)
+      guard loaded, !testing else { return }
+      testSource(updated, imported: false)
+    } catch { message = error.localizedDescription }
   }
 
   func connect(_ code: String, addressOverride: String) {
@@ -114,31 +174,40 @@ final class UsageSharing: ObservableObject {
       guard sources.count < 8 || sources.contains(where: { $0.matchesSource(peer) }) else {
         throw Problem("Remove a source before adding another.")
       }
-      let candidate = peer
-      let test = UsageFetch(peer: candidate)
-      pending = test
-      testing = true
-      message = "Testing encrypted connection…"
-      test.start { [weak self, weak test] report in
-        guard let self, let test, self.pending === test else { return }
-        self.pending = nil
-        self.testing = false
-        guard let report else {
-          self.message = "Connection failed. Check the code, address and firewall."
+      testSource(peer, imported: true)
+    } catch { message = error.localizedDescription }
+  }
+
+  private func testSource(_ candidate: UsagePeer, imported: Bool) {
+    let test = UsageFetch(peer: candidate)
+    pending = test
+    testing = true
+    message = "Testing encrypted connection…"
+    test.start { [weak self, weak test] report in
+      guard let self, let test, self.pending === test else { return }
+      self.pending = nil
+      guard let report else {
+        // An old code may be pasted after its publisher has already upgraded.
+        // Never substitute another port for a manual Edit port request.
+        if imported, let upgraded = candidate.upgradeCandidate {
+          self.testSource(upgraded, imported: false)
           return
         }
-        var new = self.config
-        new.sources.removeAll {
-          $0.matchesSource(candidate)
-        }
-        new.sources.append(candidate)
-        guard self.save(new) else { return }
-        self.recentTest = (candidate.id, report, .now())
-        self.status[candidate.id] = "Connected"
-        self.message = "Connected to \(candidate.host)."
-        self.sourcesChanged()
+        self.testing = false
+        self.message = "Connection failed. Check the code, address and firewall."
+        return
       }
-    } catch { message = error.localizedDescription }
+      self.testing = false
+      let verified = candidate.verifiedSource(report: report, imported: imported)
+      var new = self.config
+      new.sources.removeAll { $0.matchesSource(verified) }
+      new.sources.append(verified)
+      guard self.save(new) else { return }
+      self.recentTest = (verified.id, report, .now())
+      self.status[verified.id] = verified.legacyPort.map { "Legacy port \($0)" } ?? "Connected"
+      self.message = "Connected to \(verified.host)."
+      self.sourcesChanged()
+    }
   }
 
   private var recentTest: (UUID, UsageReport, DispatchTime)?
@@ -215,16 +284,35 @@ final class UsageSharing: ObservableObject {
         remaining -= 1
         continue
       }
-      let fetch = UsageFetch(peer: peer)
-      fetches[peer.id] = fetch
-      fetch.start { [weak self] report in
-        guard let self, self.revision == generation else { return }
-        self.fetches[peer.id] = nil
-        self.status[peer.id] = report == nil ? "Offline" : "Connected"
-        remote[peer.id] = report
-        remaining -= 1
-        if remaining == 0 { deliver() }
+      func fetchReport(_ target: UsagePeer) {
+        let fetch = UsageFetch(peer: target)
+        fetches[peer.id] = fetch
+        fetch.start { [weak self] report in
+          guard let self, self.revision == generation else { return }
+          if report == nil, let oldPort = target.legacyPort {
+            var previous = target
+            previous.port = oldPort
+            previous.legacyPort = nil
+            fetchReport(previous)
+            return
+          }
+          if report != nil, target.legacyPort != nil,
+            let index = self.sources.firstIndex(where: { $0.id == peer.id })
+          {
+            var migrated = self.config
+            migrated.sources[index].legacyPort = nil
+            _ = self.save(migrated)
+          }
+          self.fetches[peer.id] = nil
+          self.status[peer.id] =
+            report == nil
+            ? "Offline" : (target.port == peer.port ? "Connected" : "Legacy port \(target.port)")
+          remote[peer.id] = report
+          remaining -= 1
+          if remaining == 0 { deliver() }
+        }
       }
+      fetchReport(peer)
     }
   }
 }

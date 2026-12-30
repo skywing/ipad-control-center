@@ -117,15 +117,23 @@ For each provider and day, matching log filenames count once using the larger to
 
 Each code contains a private 256-bit TLS pre-shared key. Companion marks copied codes as sensitive and temporary and clears the unchanged clipboard after 90 seconds while running. Clipboard managers can ignore these markers. The code remains valid until revoked.
 
-Companion stores the pairing in Keychain. Anyone with the code can read seven days of token counts grouped by hashed log filename, allowance readings and timestamps. The connection cannot issue commands or retrieve prompts, raw logs, credentials or another Mac’s reports. Keep the Macs on a trusted network and allow Companion through the firewall on the displayed TCP port (14335–14342). No oMLX configuration is needed.
+Companion stores the pairing in Keychain. Anyone with the code can read seven days of token counts grouped by hashed log filename, allowance readings and timestamps. The connection cannot issue commands or retrieve prompts, raw logs, credentials or another Mac’s reports. Keep the Macs on a trusted network and allow the publishing Mac’s single usage-sharing TCP port through its firewall. The default is **14335**. oMLX on 18443 and the iPad control connection are independent.
+
+**Upgrading existing pairings** — Update Companion on both Macs, preferably the receiving Mac first. Each grant keeps its existing identifier and secret. Saved sources and freshly imported v1.1 codes using 14336–14342 retain their original port as a fallback until an authenticated reading succeeds on 14335. If the publisher has already upgraded, Companion can also recover a stale invitation by testing the shared port. A modern publisher can still deliberately use a port in the old range. Once upgraded, the publisher listens only on the selected port. A receiver still running an older build on a former port must be updated or given a fresh copy of its existing code.
+
+**Changing the port** — In **Share this Mac’s usage**, enter a TCP port from 1024 to 65535 (except 18443) and choose **Apply**. All grants use that one port. If sharing is active and the new port is unavailable, Companion restores the old listener. On each receiving Mac, choose **Edit port** beside the source, enter the new port, then choose **Test & save**. The address changes only after successful authentication. No new key is required.
 
 Use **Remove** to stop reading a source. Use **Revoke** on the remote Mac to invalidate a code. Revoking all codes stops sharing.
 
 ### oMLX
 
-**This Mac** reads the port and optional API key from `~/.omlx/settings.json`. To monitor another server, open **Companion → oMLX server**, enter the base URL and optional API key, then choose **Test & use**. For example, use `https://studio.local:8443` without `/admin` or `/v1`. The server must expose the oMLX admin statistics API. Local AI polls every few seconds while visible.
+**This Mac** reads `~/.omlx/settings.json`. When `tls.enabled` is true, Companion uses the Mac’s Bonjour hostname and `tls.port` (default **18443**) for both statistics and the dashboard. The server certificate must cover that hostname. If TLS fails, Companion does not retry over HTTP. Installations with TLS disabled or no TLS settings keep using the local loopback HTTP port.
 
-A failed test leaves the current server selected. On success, Companion saves the custom address and key in the Mac Keychain. The key stays on the Mac. **Use this Mac** removes the saved custom configuration. Prefer HTTPS with a trusted certificate. Unencrypted HTTP exposes the key in transit and requires explicit confirmation. Redirects are rejected.
+1. Open **Companion → oMLX server…** on each Mac that reads oMLX. Enter the HTTPS base URL, for example `https://studio.local:18443`, without `/admin` or `/v1`. Enter the API key if required. You can reuse the existing key for the same address. Editing the address clears the credential and certificate selection.
+2. Leave **System default** selected if macOS trusts the server. Otherwise choose **Custom root CA → Import certificate…**. Select a single public root certificate in PEM or DER format and compare its SHA-256 fingerprint with a trusted copy. For mkcert, use `rootCA.pem` from `mkcert -CAROOT`. Never copy the private key. Keep certificates outside the project.
+3. Choose **Test & use**. A successful test saves the custom URL, API key and optional certificate in this Mac’s Keychain. A failed test leaves the active configuration unchanged. To change trust, choose **Replace…** or **System default**, then test again. **Use this Mac** removes the entire custom configuration.
+
+Custom trust applies only to Companion’s oMLX requests. The certificate and API key stay on the Mac. The iPad’s **Local AI** page shows the connection type while online. **Open dashboard** uses the Mac browser, which needs its own trust configuration. Redirects are blocked. Manually configuring HTTP requires confirmation and exposes the key and readings in transit.
 
 ## Pairing and privacy
 
@@ -145,6 +153,10 @@ swift test
 xcodebuild -project ControlCenter.xcodeproj -scheme Companion -destination 'platform=macOS' CODE_SIGN_IDENTITY=- build
 xcodebuild -project ControlCenter.xcodeproj -scheme ControlCenter -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
+
+To prepare a local, ad-hoc signed universal Companion ZIP and SHA-256 checksum under `dist/`, run `Tools/package-companion.command`. The script checks the original and extracted app for certificate and key files, verifies both architectures and validates the signature. The USB installer runs the same bundle check before installing the iPad app.
+
+Xcode includes only Swift sources and asset catalogs from the synchronized folders. Keep private files outside the project. Run `Tools/test-bundle-exclusions.command` to build isolated copies of both targets with dummy certificate files and verify they stay out of the apps. If adding new resource types, update the project inclusion list deliberately.
 
 For the UI smoke test, select **ControlCenter** and an iPad simulator in Xcode, then choose **Product → Test**. The test uses demo data and checks the five-page swipe order, close confirmations and Monitor layout.
 
